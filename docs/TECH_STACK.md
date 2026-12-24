@@ -30,8 +30,8 @@ re-litigate these decisions per screen.
 
 | Layer | Choice |
 |---|---|
-| Ads | Google AdMob — single banner unit, Home screen only, no interstitials (`REQUIREMENTS.md` §7) |
-| Payments | Google Play Billing Library — one-time IAP for "Remove Ads", with restore-purchases support |
+| Ads | Google AdMob: one banner on every screen except the introduction, plus an optional rewarded video, with UMP consent (`REQUIREMENTS.md` section 7) |
+| Payments | Google Play Billing Library: consumable purchases for 1-day ad removal and donations |
 
 ## Testing
 

@@ -20,7 +20,8 @@ This document defines screen-by-screen flows for v1. It expands on the feature l
 
 ### 1.3 Navigation
 - Bottom-level structure is flat: Home → Tool Screen → Result Screen. No deep nesting.
-- Back button from any Tool Screen returns to Home without prompting, unless a file is mid-processing (then confirm cancel).
+- Back returns to the previous screen. There is no confirm-cancel prompt during processing.
+- A bottom bar (Files, Tools, Recents, Settings) appears on every screen except the introduction.
 
 ### 1.4 Error Handling (shared error states)
 - **Invalid/corrupted PDF**: "This file couldn't be read. It may be corrupted or password-protected."
@@ -29,9 +30,9 @@ This document defines screen-by-screen flows for v1. It expands on the feature l
 - **No file selected**: primary action stays disabled until a valid selection is made (prevents empty-state errors entirely).
 
 ### 1.5 Monetization Touchpoints
-- Single AdMob banner, persistent at the bottom of the Home screen only (not on tool/processing screens, to avoid interrupting a task in progress).
-- "Remove Ads" entry point: a small persistent link/button on Home (e.g. top app bar action), not a modal interruption.
-- No interstitials anywhere in the app, at any screen transition.
+- One AdMob banner above the bottom bar on every screen except the introduction, hidden during an ad-free window.
+- "Remove Ads" is opened from Home.
+- No interstitials. A rewarded video plays only when the user chooses it.
 
 ---
 
@@ -40,15 +41,11 @@ This document defines screen-by-screen flows for v1. It expands on the feature l
 **Purpose:** entry point; lets the user pick a tool.
 
 **Layout:**
-- Grid or list of 5 tool cards: Merge, Split, Compress, Image→PDF, PDF→Image. Each card: icon + label + one-line description.
-- Top app bar: app name, "Remove Ads" action (hidden/replaced with a subtle "Ad-free" indicator if already purchased).
-- AdMob banner pinned to bottom (hidden if ads removed).
+- Eight tools: View PDF, Merge, Split, Compress, Image→PDF, PDF→Image, Fill Forms, Add Text.
+- Home layout, theme and colors are chosen in Settings (Appearance).
+- Recent files and ad-free status are shown on Home.
 
-**Actions:**
-- Tap a tool card → navigate to that tool's screen.
-- Tap "Remove Ads" → Billing screen/dialog (see §7).
-
-**Empty/first-run state:** no special empty state needed; all 5 tools always visible.
+**Other screens:** a first-launch introduction (shown once); **Files** (browse PDFs in a folder the user grants); **Recents** (up to 20 entries, stored on the device).
 
 ---
 
@@ -115,28 +112,29 @@ This document defines screen-by-screen flows for v1. It expands on the feature l
 
 ## 7. Monetization (AdMob + Play Billing)
 
-**Ad banner:**
-- Loads on Home screen only; standard AdMob banner unit, no interstitial or rewarded ad units in v1.
-- If the "Remove Ads" purchase is active, banner view is removed entirely (not just hidden) and ad SDK init for banners is skipped.
+**Ads:**
+- One banner (see 1.5) and one rewarded video unit. No interstitials.
+- Consent is gathered through Google's UMP SDK before the ads SDK is initialized; a "Privacy options" entry appears in Settings where required.
+- Debug builds use Google's test IDs; release builds read real IDs from `admob.properties` and fail without them.
 
-**Remove Ads purchase flow:**
-1. Tap "Remove Ads" from Home top app bar.
-2. Simple screen/dialog: price (fetched live from Play Billing), one-line benefit ("Remove the banner ad — one-time purchase, no subscription"), "Buy" button.
-3. On successful purchase: acknowledge purchase per Play Billing library requirements, persist entitlement locally, remove banner immediately, dismiss screen.
-4. "Restore Purchases" action available (for reinstall/new device cases) — re-queries Play Billing purchase history.
+**Removing ads (time-limited):**
+- Watch a rewarded video: 2 hours ad-free.
+- Buy `remove_ads` (consumable): 24 hours ad-free. The price is fetched live from Play.
+- Time stacks if an ad-free window is already running. There is no subscription and no "Restore Purchases".
+
+**Donations:** `donate_small`, `donate_medium`, `donate_large` are consumables that unlock nothing.
 
 **Edge cases:**
-- Billing unavailable (no Play Store account, offline): show a plain message, don't crash; ads remain shown until purchase can complete.
+- Billing unavailable (no Play Store account, offline): show a plain message; the video option still works.
 
 ---
 
 ## 8. Out of Scope for v1
 
 - Password removal/addition on PDFs.
-- Cloud storage integration (Drive, Dropbox, etc.) — SAF covers local + any SAF-exposed provider, but no dedicated cloud UI.
-- Annotation or editing existing PDF content (freehand markup, watermarking, in-place text correction).
-- Dark mode is not required for v1 but should not be actively broken if the system theme is dark (Compose default theming should handle this gracefully).
-- OCR is not out of scope long-term, but is **not being developed now** — see §9 for the planned spec.
+- Cloud storage integration (Drive, Dropbox, etc.): SAF covers local and any SAF-exposed provider.
+- Editing or reflowing existing page content, freehand markup and watermarking. (Typing new text onto a page is in scope: see section 11.)
+- OCR is not being developed now: see section 9 for the planned spec.
 
 ---
 
@@ -246,3 +244,11 @@ only, not arbitrary text correction.**
   in one session.
 - How required-vs-optional fields (if the PDF marks them) are surfaced to the user.
 - Whether this becomes a paid/pro feature or ships free like the rest of v1.
+
+---
+
+## 11. View PDF and Add Text (Built)
+
+**View PDF:** read a PDF picked in the app or sent from another app's "Open with" menu, with zoom, a page navigator and presentation mode. Quick actions lead to Extract Page, Compress, Fill Forms and Add Text.
+
+**Add Text:** tap a page to type onto it, move and resize the text, and save a new PDF. Works on scanned forms with no fillable fields.
