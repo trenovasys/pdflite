@@ -101,11 +101,6 @@ import com.trendoc.pdflite.util.SafFileUtils
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-/**
- * View PDF, per the Home layout's sixth entry — a read-only viewer. Reachable both from
- * Home's own "Select PDF" flow and, pre-loaded, when TrenDoc is opened via the system
- * "Open with" chooser for a PDF (see [com.trendoc.pdflite.nav.PendingPdfIntent]).
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewPdfScreen(
@@ -120,10 +115,6 @@ fun ViewPdfScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    // Many scanned/photographed pages are landscape-oriented, so this screen follows the
-    // device's physical rotation regardless of the system-wide rotation-lock setting —
-    // restored to whatever the rest of the app uses as soon as the user leaves. Every other
-    // screen is unaffected.
     DisposableEffect(Unit) {
         val activity = context as? Activity
         val previousOrientation = activity?.requestedOrientation
@@ -139,15 +130,12 @@ fun ViewPdfScreen(
         contract = SafFileUtils.openSingleDocument
     ) { uri -> viewModel.onDocumentPicked(uri) }
 
-    // Pre-loaded when opened from outside the app (system "Open with").
     LaunchedEffect(initialUri) {
         if (initialUri != null) {
             viewModel.onDocumentPicked(initialUri)
         }
     }
 
-    // Tapping a page opens it full-screen in PageDetailScreen (below), where pinch-zoom
-    // and panning work like a photo viewer, with swipe between pages while zoomed out.
     var selectedPageIndex by remember { mutableStateOf<Int?>(null) }
     val openedPageIndex = selectedPageIndex
     if (openedPageIndex != null && uiState.pageCount > 0) {
@@ -219,23 +207,10 @@ fun ViewPdfScreen(
                     }
                 }
             } else {
-                // Pinch-to-zoom the whole page list at once, rather than requiring a tap
-                // into a single page first. Single-finger drag stays reserved for the
-                // list's own vertical scroll throughout; only two-finger touches are ever
-                // consumed here, for both the pinch itself and panning around once zoomed
-                // in (needed since scaling visually makes the content wider/taller than
-                // the screen, with no other way to reach what's now off to the side).
                 val listScale = remember { mutableStateOf(1f) }
                 val listOffset = remember { mutableStateOf(Offset.Zero) }
                 val lazyListState = rememberLazyListState()
 
-                // Same fixed-resolution-bitmap problem the full-screen viewer had: pinching
-                // the list in only ever stretched (via graphicsLayer) the same low-res
-                // bitmap every page in the list shares, which is fine unzoomed but visibly
-                // blurs once zoomed. Re-renders whichever pages are actually on-screen at a
-                // resolution matching the current zoom, the same way PageDetailScreen does
-                // for a single page — debounced, and only for the visible range rather than
-                // the whole document, so pinching a 60-page PDF doesn't re-render all 60.
                 val listHighResCache = remember { mutableStateMapOf<Int, Bitmap>() }
                 val listCachedResolution = remember { mutableStateMapOf<Int, Int>() }
                 BoxWithConstraints(modifier = Modifier.weight(1f)) {
@@ -251,9 +226,6 @@ fun ViewPdfScreen(
                     }
 
                     val listScaleBucket = (listScale.value * 4).roundToInt()
-                    // Scroll position is read through snapshotFlow inside the effect rather than as
-                    // an effect key: as a key it was read during composition, so every page
-                    // scrolled past recomposed the whole list just to restart this effect.
                     LaunchedEffect(listScaleBucket) {
                         snapshotFlow { lazyListState.firstVisibleItemIndex }.collectLatest {
                             if (listScale.value <= 1f) return@collectLatest
@@ -303,20 +275,12 @@ fun ViewPdfScreen(
                                                 if (change.positionChanged()) change.consume()
                                             }
                                         } else if (scale > 1f) {
-                                            // Zoomed in: a single-finger drag pans around
-                                            // instead of falling through to the list's own
-                                            // vertical scroll. Once zoomed, "see what's now
-                                            // off to the side" is the point of dragging, not
-                                            // "scroll to another page" — zoom back out (the
-                                            // reset chip) to go back to browsing normally.
                                             val panChange = event.calculatePan()
                                             listOffset.value = clampListOffset(listOffset.value + panChange, scale)
                                             event.changes.forEach { change ->
                                                 if (change.positionChanged()) change.consume()
                                             }
                                         }
-                                        // Single-finger, not zoomed: don't consume — let the
-                                        // LazyColumn's own scrollable handle it normally.
                                     } while (event.changes.any { it.pressed })
                                 }
                             }
@@ -329,18 +293,10 @@ fun ViewPdfScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(uiState.pageCount, key = { index -> index }) { index ->
-                            // Asking for the page from inside the item's composition is what
-                            // makes rendering demand-driven: LazyColumn only composes items
-                            // near the viewport, so only those pages are ever rasterized.
-                            // Pages scrolled far away get evicted by the ViewModel's budget
-                            // and simply re-render if the reader comes back to them.
                             viewModel.requestPage(index)
                             val page = viewModel.pageCache[index]
                             val pageSize = uiState.pageSizes.getOrNull(index)
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                // Page number above the page, in the list's own gap. As an overlay
-                                // on the page it covered whatever the document had in that corner —
-                                // a title at top-left, a footer at bottom-right.
                                 Text(
                                     stringResource(R.string.view_page_badge, index + 1),
                                     style = MaterialTheme.typography.labelSmall,
@@ -364,9 +320,6 @@ fun ViewPdfScreen(
                                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                         )
                                     } else {
-                                        // Correctly-proportioned placeholder from the page's
-                                        // own dimensions, so the list never reflows or jumps
-                                        // as real pages stream in behind it.
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -396,13 +349,6 @@ fun ViewPdfScreen(
     }
 }
 
-/** Quick-action bridge row — "Extract Page" and "Compress" hand the currently loaded file
- * straight to Split/Compress pre-loaded (via [PendingSplitUri]/[PendingCompressUri]),
- * matching the design reference's quick-tool bridges. "Share" reuses the same intent the
- * old top-bar icon used. "Fill Forms" is a fourth bridge, shown only once
- * [ViewPdfViewModel.checkHasFormFields] confirms the open PDF actually has AcroForm fields
- * (onFillForms is null until then) — most PDFs don't, and the chip would otherwise be a
- * dead end. */
 @Composable
 private fun QuickActionRow(
     onExtractPage: () -> Unit,
@@ -420,9 +366,6 @@ private fun QuickActionRow(
         if (onFillForms != null) {
             QuickActionChip(text = stringResource(R.string.tool_fill_forms_label), icon = Icons.Filled.EditNote, onClick = onFillForms)
         }
-        // Offered for every document, not just ones without form fields: a form can need a
-        // note written in a margin, and a scanned form has no fields to offer in the first
-        // place — which is exactly the case Fill Forms cannot serve.
         QuickActionChip(text = stringResource(R.string.tool_add_text_label), icon = Icons.Filled.TextFields, onClick = onAddText)
         QuickActionChip(text = stringResource(R.string.common_share), icon = Icons.Filled.Share, onClick = onShare)
     }
@@ -444,8 +387,6 @@ private fun QuickActionChip(text: String, icon: androidx.compose.ui.graphics.vec
     }
 }
 
-/** The slim "100% Offline · Local Engine" status pill shown above the page list, echoing
- * the same offline-first framing used on Home — purely presentational, no new capability. */
 @Composable
 private fun EngineStatusStrip(pageCount: Int) {
     Row(
@@ -462,8 +403,6 @@ private fun EngineStatusStrip(pageCount: Int) {
             color = MaterialTheme.colorScheme.onTertiaryContainer
         )
         Text(
-            // Not "rendered": pages are rasterized on demand as they scroll into view,
-            // so at any moment only a handful of these actually exist as bitmaps.
             pluralStringResource(R.plurals.page_count, pageCount, pageCount),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -471,24 +410,11 @@ private fun EngineStatusStrip(pageCount: Int) {
     }
 }
 
-/**
- * Full-screen page viewer, opened by tapping a page in [ViewPdfScreen]'s list — a photo
- * -viewer-style experience: pinch-zoom and free panning on the current page, swipe left
- * /right to move between pages while not zoomed in, and a presentation-mode toggle that
- * hides all chrome for a distraction-free, edge-to-edge slideshow view.
- *
- * Left/right navigation is handled by [ZoomableFullPage] itself rather than a
- * [androidx.compose.foundation.pager.HorizontalPager]: a pager's own swipe-gesture
- * detector runs alongside a page's pan gesture and competes for the same single-finger
- * drag, which is what silently broke panning in earlier attempts at this screen.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PageDetailScreen(
     pageCount: Int,
     pageSizes: List<PdfPageSize>,
-    /** Returns the cached base bitmap for a page, requesting a render if it isn't there
-     * yet — so this screen pulls in only the page being read, not the whole document. */
     baseBitmapFor: (Int) -> Bitmap?,
     initialIndex: Int,
     onClose: () -> Unit,
@@ -499,29 +425,12 @@ private fun PageDetailScreen(
     var presentationMode by remember { mutableStateOf(false) }
     var showPageNavigator by remember { mutableStateOf(false) }
 
-    // Hoisted (rather than internal to ZoomableFullPage) so the floating zoom +/- buttons
-    // can drive the same state the pinch gesture does. remember(currentIndex) recreates
-    // fresh state objects on page change — the same "reset zoom per page" behavior the
-    // old key(currentIndex) wrapper gave, without needing to key the whole subtree.
-    // Dense pages (a packed table, fine print) start pre-zoomed instead of always at 100%,
-    // which just forces the reader to zoom in themselves every single time — see
-    // estimateDefaultZoom().
     val basePage = baseBitmapFor(currentIndex)
-    // Until this page's bitmap exists there is nothing to measure ink density on, so the
-    // pre-zoom estimate keys on the bitmap as well as the index — it starts at 1x and
-    // settles to the estimate once the page arrives.
     val scaleState = remember(currentIndex, basePage != null) {
         mutableStateOf(basePage?.let { estimateDefaultZoom(it) } ?: 1f)
     }
     val offsetState = remember(currentIndex) { mutableStateOf(Offset.Zero) }
 
-    // PdfRenderer rasterizes to one fixed-size bitmap — it can't redraw infinitely sharp
-    // text at any zoom level the way a true vector viewer can. So instead of rendering once
-    // at a single "high enough" resolution, this re-renders the current page whenever the
-    // reader zooms in far enough that the bitmap already in hand can no longer keep up,
-    // targeting a resolution derived from the actual viewport-size × zoom-scale. Capped at
-    // a handful of cached entries (and evicted ones are recycled) so browsing many pages
-    // while zoomed can't grow memory without bound.
     val highResCache = remember { mutableStateMapOf<Int, Bitmap>() }
     val cachedResolution = remember { mutableStateMapOf<Int, Int>() }
     val density = LocalDensity.current
@@ -529,11 +438,6 @@ private fun PageDetailScreen(
     val viewportLongestSidePx = with(density) {
         maxOf(configuration.screenWidthDp.dp.toPx(), configuration.screenHeightDp.dp.toPx())
     }
-    // Keying on a coarse bucket of the scale (rather than the raw float) means a live pinch
-    // gesture doesn't restart this effect on every frame — only when the zoom level has
-    // moved enough to actually matter — and the delay() below is skipped entirely (and thus
-    // never fires a stale request) whenever the key changes again before it elapses, since
-    // LaunchedEffect cancels and restarts its coroutine on every key change.
     val scaleBucket = (scaleState.value * 4).roundToInt()
     LaunchedEffect(currentIndex, scaleBucket) {
         val target = (viewportLongestSidePx * scaleState.value).roundToInt().coerceIn(1100, 4500)
@@ -605,8 +509,6 @@ private fun PageDetailScreen(
                     onTap = { if (presentationMode) presentationMode = false }
                 )
             } else {
-                // This page hasn't finished rendering yet — it was evicted, or the reader
-                // jumped straight to it from the navigator. A spinner beats a blank frame.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -645,9 +547,6 @@ private fun PageDetailScreen(
     }
 }
 
-/** Floating +/-/reset zoom control, matching the design reference's zoom pill. Drives the
- * same [scaleState]/[offsetState] the pinch gesture writes to, via the [onZoomIn]/
- * [onZoomOut]/[onReset] callbacks the caller wires to those same state objects. */
 @Composable
 private fun ZoomControlPanel(
     scale: Float,
@@ -681,11 +580,6 @@ private fun ZoomControlPanel(
     }
 }
 
-/** The bottom page-navigator bar — a compact "N / total" row that expands into a scrubber
- * slider plus a horizontal thumbnail filmstrip when tapped, matching the design
- * reference's page navigator. Thumbnails reuse whatever page bitmaps the on-demand cache
- * happens to hold (no
- * separate lower-res thumbnail pass) since [pages] is a small in-memory list already. */
 @Composable
 private fun PageNavigatorBar(
     currentIndex: Int,
@@ -749,8 +643,6 @@ private fun PageNavigatorBar(
                                     modifier = Modifier.size(56.dp)
                                 )
                             } else {
-                                // Not rendered yet — hold the slot at the right shape so the
-                                // strip doesn't shuffle as thumbnails arrive.
                                 Box(
                                     modifier = Modifier
                                         .height(56.dp)
@@ -766,26 +658,6 @@ private fun PageNavigatorBar(
     }
 }
 
-/**
- * A page packed with a dense table or fine print reads as near-unreadable at the same
- * 100% fit-to-screen start every other page gets — the reader has to zoom in themselves
- * every single time. This estimates that from the page's own rendered bitmap rather than
- * guessing from file metadata: tile it into a coarse grid of cells and, per cell, measure
- * how much the luminance varies internally (its standard deviation across a small sub-grid
- * of samples). A cell straddling fine print or a table's grid lines mixes light background
- * with dark ink and scores high; a cell that's fully inside a blank margin or a single flat
- * heading/photo region scores low regardless of how dark or light it is overall — this is
- * why a plain adjacent-pixel-difference scan undercounts small text (individual character
- * strokes are thinner than the sampling step, so consecutive single-pixel samples can both
- * land on "mostly background" and barely differ even in genuinely dense text).
- *
- * Variance alone isn't enough on its own, though — a photographed page (bricks, foliage,
- * stone texture) is often just as locally "busy" as a dense table, but isn't something a
- * reader wants force-zoomed in on. Real print/table pages are overwhelmingly near-white
- * background with sparse dark ink; photos have a much more continuous spread of mid-tones
- * and rarely clear a high near-white fraction. Gating on that keeps photos at 100% while
- * still catching dense text.
- */
 private fun estimateDefaultZoom(bitmap: Bitmap): Float {
     val gridWidth = 40
     val gridHeight = 56
@@ -837,7 +709,7 @@ private fun estimateDefaultZoom(bitmap: Bitmap): Float {
     }
 
     val nearWhiteFraction = if (totalSamples > 0) nearWhiteSamples.toFloat() / totalSamples else 0f
-    if (nearWhiteFraction < 0.5f) return 1f // photo/scan-like page, not a text document — leave at 100%
+    if (nearWhiteFraction < 0.5f) return 1f
 
     val density = if (totalCells > 0) busyCells.toFloat() / totalCells else 0f
     return when {
@@ -847,16 +719,6 @@ private fun estimateDefaultZoom(bitmap: Bitmap): Float {
     }
 }
 
-/**
- * Pinch-to-zoom and free up/down/left/right panning for a single full-screen page, plus
- * swipe-left/right page navigation when not zoomed in — all decided by one gesture
- * handler so nothing else (a pager, a scrollable) can claim the same touch first.
- *
- * At scale 1x, a single-finger drag doesn't pan (there's nothing to pan yet); it's
- * tracked instead as a candidate page swipe, committed via [onSwipeNext]/[onSwipePrevious]
- * once released past a distance threshold. Once zoomed in (scale > 1f), or with a second
- * finger down (pinch), the same drag pans/zooms the page instead.
- */
 @Composable
 private fun ZoomableFullPage(
     bitmap: ImageBitmap,
@@ -888,11 +750,6 @@ private fun ZoomableFullPage(
     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         var swipeAccumX = 0f
-                        // Dragging past the pan boundary while already zoomed in — rather
-                        // than requiring the user to zoom back out first — is what
-                        // "overflow" beyond clamp() tracks: a continued single-finger drag
-                        // once panning has hit the left/right edge reads as a page-swipe
-                        // request instead of just doing nothing.
                         var zoomedSwipeAccumX = 0f
                         do {
                             val event = awaitPointerEvent()
@@ -954,6 +811,4 @@ private fun ZoomableFullPage(
     }
 }
 
-/** Fallback page shape for placeholders when a page's real dimensions aren't known —
- * US-Letter (612×792 points), the overwhelmingly common case. */
 private const val DEFAULT_PAGE_ASPECT = 612f / 792f

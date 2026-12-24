@@ -52,7 +52,6 @@ import com.trendoc.pdflite.ui.common.ResultScreen
 import com.trendoc.pdflite.util.SafFileUtils
 import kotlin.math.roundToInt
 
-/** Compress PDF, per docs/REQUIREMENTS.md §5. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompressScreen(
@@ -66,7 +65,6 @@ fun CompressScreen(
         contract = SafFileUtils.openSingleDocument
     ) { uri -> viewModel.onDocumentPicked(uri) }
 
-    // Pre-loaded when arriving from View PDF's "Compress" quick-action bridge.
     LaunchedEffect(initialUri) {
         if (initialUri != null) {
             viewModel.onDocumentPicked(initialUri)
@@ -143,10 +141,6 @@ fun CompressScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (uiState.fileName == null && uiState.isLoadingFile) {
-                // Pre-loaded from View PDF's "Compress" bridge — analyzing the handed-off
-                // file's images, not waiting on a pick. Showing "Select PDF" here
-                // (fileName is still null until analysis finishes) would look like the
-                // pre-load silently failed.
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -207,10 +201,6 @@ fun CompressScreen(
     }
 }
 
-/** One selectable preset row, replacing the earlier segmented-button row with the design
- * reference's vertical radio-card list. The description text is derived from the level's
- * real jpegQuality/downscale fields — never a fabricated size-reduction percentage, since
- * the actual reduction depends on the source file and is only known after compressing. */
 @Composable
 private fun CompressionPresetCard(
     level: CompressionLevel,
@@ -231,7 +221,6 @@ private fun CompressionPresetCard(
         if (pct > 0) stringResource(R.string.compress_estimate_percent, formatSize(estimatedBytes), pct) else stringResource(R.string.compress_estimate, formatSize(estimatedBytes))
     } else null
     Card(
-        // The card is the radio option, so the level name labels the radio for TalkBack.
         modifier = Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
@@ -262,8 +251,6 @@ private fun CompressionPresetCard(
     }
 }
 
-/** "100% On-Device" status pill plus the current file's size, echoing the same
- * offline-first framing used on Home/View PDF — purely presentational. */
 @Composable
 private fun CompressStatusStrip(sizeLabel: String) {
     Row(
@@ -287,7 +274,6 @@ private fun CompressStatusStrip(sizeLabel: String) {
     }
 }
 
-/** Localised "1.2 MB" — the platform formatter picks units and decimal marks. */
 @Composable
 private fun formatSize(bytes: Long): String =
     if (bytes < 0) "—" else android.text.format.Formatter.formatShortFileSize(LocalContext.current, bytes)

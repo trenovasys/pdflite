@@ -28,12 +28,10 @@ import java.io.FileOutputStream
 import java.util.UUID
 import com.trendoc.pdflite.util.fitPageSize
 
-/** Which of the two modes (§4) the user currently has selected. */
 enum class SplitMode { EXTRACT_SELECTED, SPLIT_BY_RANGES }
 
-/** One page in the thumbnail grid. */
 data class SplitPageItem(
-    val index: Int, // 0-based
+    val index: Int,
     val thumbnail: Bitmap?,
     val isSelected: Boolean = false
 )
@@ -51,10 +49,7 @@ data class SplitUiState(
     val defaultSaveName: String = "extracted.pdf",
     val savedResultUri: Uri? = null,
     val savedFileName: String? = null,
-    /** Split-into-ranges produces >1 file; those are written straight to a chosen
-     * SAF directory rather than via a single CreateDocument save dialog (§4.4). */
     val savedResultUris: List<Uri> = emptyList(),
-    /** The open document, for the zoomable page preview. */
     val sourceUri: Uri? = null
 ) {
     val canExtract: Boolean
@@ -81,13 +76,9 @@ class SplitViewModel @JvmOverloads constructor(
     private var pendingSingleOutput: File? = null
     private var pendingMultiOutputs: List<File>? = null
 
-    /** Page indices in least-recently-shown order, and those currently rendering. */
     private val thumbnailOrder = ArrayDeque<Int>()
     private val inFlightThumbnails = mutableSetOf<Int>()
 
-    /** An eighth of the heap divided by one RGB_565 thumbnail. Generous compared to the
-     * viewer's full-size page budget because these are ~240 KB rather than ~1.9 MB, so a
-     * whole screenful plus a healthy scroll margin stays resident. */
     private val maxCachedThumbnails: Int = run {
         val budgetBytes = Runtime.getRuntime().maxMemory() / 8
         val thumbnailBytes = THUMBNAIL_WIDTH.toLong() * THUMBNAIL_HEIGHT * 2
@@ -112,8 +103,6 @@ class SplitViewModel @JvmOverloads constructor(
                         it.copy(
                             isLoadingFile = false,
                             fileName = fileName,
-                            // Thumbnails start null and are filled in by requestThumbnail
-                            // as the grid actually scrolls them into view.
                             pages = (0 until pageCount).map { index ->
                                 SplitPageItem(index = index, thumbnail = null)
                             },
@@ -135,9 +124,6 @@ class SplitViewModel @JvmOverloads constructor(
         return "${base}_extracted.pdf"
     }
 
-    /** Page count only — no rasterizing. Thumbnails come later, per page, via
-     * [requestThumbnail]. Rendering all of them up front cost ~480 KB each, so a
-     * 500-page document reached ~240 MB before a single one was on screen. */
     private fun readPageCount(uri: Uri): Result<Int> {
         var pfd: ParcelFileDescriptor? = null
         var renderer: PdfRenderer? = null
@@ -154,12 +140,6 @@ class SplitViewModel @JvmOverloads constructor(
         }
     }
 
-    /**
-     * Renders the thumbnail for one page if it isn't already in hand. Called from the
-     * grid's item composition, so only pages the user actually scrolls to are rasterized.
-     * Selection state lives on [SplitPageItem] independently of the thumbnail, so evicting
-     * a bitmap never loses which pages the user picked.
-     */
     fun requestThumbnail(index: Int) {
         if (index in inFlightThumbnails) return
         if (_uiState.value.pages.getOrNull(index)?.thumbnail != null) {
@@ -191,10 +171,6 @@ class SplitViewModel @JvmOverloads constructor(
             renderer = PdfRenderer(pfd)
             if (index !in 0 until renderer.pageCount) return null
             renderer.openPage(index).use { page ->
-                // halveMemory: rendered at ARGB_8888 (the only config PdfRenderer accepts),
-                // then kept as RGB_565. A page on white has no alpha, and the reduced depth
-                // isn't visible at thumbnail size — the full-quality render is Split's
-                // output file, not this grid.
                 val (thumbWidth, thumbHeight) =
                     fitPageSize(page.width, page.height, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
                 renderPageBitmap(page = page, width = thumbWidth, height = thumbHeight, halveMemory = true)
@@ -202,8 +178,6 @@ class SplitViewModel @JvmOverloads constructor(
         } catch (e: Exception) {
             null
         } catch (e: OutOfMemoryError) {
-            // An Error slips past catch(Exception). Drop everything cached rather than
-            // letting a single oversized page take the process down.
             clearThumbnails()
             null
         } finally {
@@ -217,9 +191,6 @@ class SplitViewModel @JvmOverloads constructor(
         thumbnailOrder.addLast(index)
     }
 
-    /** Drops the least-recently-shown thumbnails back to null once over budget. They
-     * re-render if scrolled back to; dereferenced rather than recycled, since a bitmap
-     * that just scrolled off can still be held by an in-flight composition. */
     private fun trimThumbnails() {
         if (thumbnailOrder.size <= maxCachedThumbnails) return
         val evicted = mutableSetOf<Int>()
@@ -250,9 +221,6 @@ class SplitViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Quick-select helpers (§4 page-parity filters) — "Odd"/"Even" refer to the 1-based
-     * page number shown to the user, not the 0-based [SplitPageItem.index]: page 1 (index 0)
-     * is odd, page 2 (index 1) is even. */
     fun selectOdd() {
         _uiState.update { state -> state.copy(pages = state.pages.map { it.copy(isSelected = it.index % 2 == 0) }) }
     }
@@ -269,7 +237,6 @@ class SplitViewModel @JvmOverloads constructor(
         _uiState.update { state -> state.copy(pages = state.pages.map { it.copy(isSelected = false) }) }
     }
 
-    /** Validates as the user types (§4 edge case: reject bad ranges before enabling the action). */
     fun onRangeInputChanged(input: String) {
         val pageCount = _uiState.value.pages.size
         val error = PageRanges.validate(input, pageCount)?.resolve(getApplication())
@@ -327,15 +294,9 @@ class SplitViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Builds a new PDF containing only [pageIndices] (0-based), in ascending order. */
     private fun buildSubsetPdf(uri: Uri, pageIndices: List<Int>): Result<File> =
         buildSubsetPdfs(uri, listOf(pageIndices)) { null }.map { it.single() }
 
-    /**
-     * Builds one output PDF per entry in [pageIndexGroups], opening and parsing the source
-     * document via [uri] only once and reusing it for every group (avoids re-opening/re-parsing
-     * the whole source PDF per range when splitting into many ranges at once).
-     */
     private fun buildSubsetPdfs(
         uri: Uri,
         pageIndexGroups: List<List<Int>>,
@@ -351,10 +312,6 @@ class SplitViewModel @JvmOverloads constructor(
                         PDDocument().use { output ->
                             pageIndices.forEach { index ->
                                 if (index in 0 until source.numberOfPages) {
-                                    // importPage (not addPage) properly copies the page's
-                                    // resource dictionaries (fonts/images) into this
-                                    // document's own COS structure; addPage() across
-                                    // documents can silently drop them.
                                     output.importPage(source.getPage(index))
                                 }
                             }
@@ -375,7 +332,6 @@ class SplitViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Called once the user picks where to save (Extract mode: single CreateDocument result). */
     fun onSaveLocationChosen(destination: Uri?) {
         val tempFile = pendingSingleOutput
         if (destination == null || tempFile == null) return
@@ -400,7 +356,7 @@ class SplitViewModel @JvmOverloads constructor(
                 _uiState.update {
                     it.copy(readyToSave = false, savedResultUri = destination, savedFileName = fileName)
                 }
-                releaseThumbnails() // done with this file; the result screen needs none
+                releaseThumbnails()
                 recentsRepository.record(
                     uri = destination,
                     displayName = fileName,
@@ -416,7 +372,6 @@ class SplitViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Called once the user picks a destination directory (Split mode: multiple files). */
     fun onSaveDirectoryChosen(directoryUri: Uri?) {
         val files = pendingMultiOutputs
         if (directoryUri == null || files == null) return
@@ -464,7 +419,6 @@ class SplitViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(errorMessage = null) }
     }
 
-    /** Drops every thumbnail bitmap but keeps the page list (and selection) itself. */
     private fun releaseThumbnails() {
         thumbnailOrder.clear()
         _uiState.update { state -> state.copy(pages = state.pages.map { it.copy(thumbnail = null) }) }
@@ -472,8 +426,6 @@ class SplitViewModel @JvmOverloads constructor(
 
     override fun onCleared() {
         super.onCleared()
-        // Final teardown: nothing can draw these any more, so free the pixels now rather
-        // than 10–15 s later when GC reaches them.
         val bitmaps = _uiState.value.pages.mapNotNull { it.thumbnail }
         releaseThumbnails()
         bitmaps.forEach { if (!it.isRecycled) it.recycle() }
@@ -482,6 +434,5 @@ class SplitViewModel @JvmOverloads constructor(
     }
 }
 
-/** Thumbnail render caps for the page-selection grid. */
 private const val THUMBNAIL_WIDTH = 300
 private const val THUMBNAIL_HEIGHT = 400

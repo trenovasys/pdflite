@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ equivalent of backup_rules.xml, covering both cloud backup and
-     device-to-device transfer. Keep the two files in step. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore/recents_preferences.preferences_pb" />

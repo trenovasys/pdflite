@@ -44,11 +44,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trendoc.pdflite.ui.common.FileIconAvatar
 import com.trendoc.pdflite.util.SafFileUtils
 
-/**
- * The "Files" bottom-nav tab — a minimal read-only browser over a folder tree the user
- * grants access to via SAF (no broad storage permission). Tapping a PDF opens it in View
- * PDF; tapping a folder descends into it.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilesScreen(onOpenFile: (Uri) -> Unit, viewModel: FilesViewModel = viewModel()) {
@@ -155,7 +150,6 @@ fun FilesScreen(onOpenFile: (Uri) -> Unit, viewModel: FilesViewModel = viewModel
     }
 }
 
-/** Localised "1.2 MB" — the platform formatter picks units and decimal marks. */
 @Composable
 private fun formatSize(bytes: Long): String =
     if (bytes < 0) "—" else android.text.format.Formatter.formatShortFileSize(LocalContext.current, bytes)

@@ -34,10 +34,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
-/** One entry in the Image(s) -> PDF reorderable list (docs/REQUIREMENTS.md §6.1).
- * [rotationDegrees]/[overlayText] are the user's edits (view/rotate/add-text) — declarative
- * rather than a stored edited bitmap, so [thumbnail] and the final PDF page can both be
- * regenerated from the same original file plus these two parameters whenever either changes. */
 data class ImageItem(
     val uri: Uri,
     val displayName: String,
@@ -60,11 +56,6 @@ data class ImageToPdfUiState(
         get() = images.any { it.error == null } && !isCreating
 }
 
-/**
- * Image(s) -> PDF, per docs/REQUIREMENTS.md §6.1: each image becomes its own page, sized to
- * that image's own aspect ratio ("fit-to-image", the v1 default the requirements call for)
- * rather than a fixed page size.
- */
 class ImageToPdfViewModel @JvmOverloads constructor(
     application: Application,
     private val recentsRepository: RecentsRepository = application.appContainer.recents
@@ -91,9 +82,6 @@ class ImageToPdfViewModel @JvmOverloads constructor(
         newUris.forEach { uri -> regenerateThumbnail(uri) }
     }
 
-    /** Re-decodes one item's thumbnail from scratch, applying its current rotation/text
-     * edits — the same regeneration [rotateImage] and [setOverlayText] trigger, so the
-     * preview always matches what will actually end up in the PDF. */
     private fun regenerateThumbnail(uri: Uri) {
         val item = _uiState.value.images.firstOrNull { it.uri == uri } ?: return
         viewModelScope.launch {
@@ -127,9 +115,6 @@ class ImageToPdfViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Rotate 90°/180°/270° and/or bake in a caption — declarative edits applied on top of
-     * the EXIF-corrected decode, the same for a preview thumbnail and the full embed, so
-     * what the user sees while editing is exactly what ends up in the PDF page. */
     private fun applyEdits(bitmap: Bitmap, rotationDegrees: Int, overlayText: String): Bitmap {
         var result = bitmap
         if (rotationDegrees != 0) {
@@ -156,12 +141,6 @@ class ImageToPdfViewModel @JvmOverloads constructor(
         return result
     }
 
-    /** A camera photo (and many gallery images) is stored by the sensor's own physical
-     * orientation, with an EXIF tag saying how it should actually be displayed —
-     * [BitmapFactory] never reads that tag itself, so without this, a portrait photo comes
-     * out sideways once decoded to a bitmap (this is what actually embeds into the PDF,
-     * not the original file). Rotates/flips the bitmap to match, recycling the pre-rotation
-     * one — same fix needed for both the list thumbnail and the full embed. */
     private fun applyExifOrientation(uri: Uri, bitmap: Bitmap): Bitmap {
         val context = getApplication<Application>()
         val orientation = try {
@@ -200,8 +179,6 @@ class ImageToPdfViewModel @JvmOverloads constructor(
         CameraCaptureUtils.deleteIfCapture(getApplication(), uri)
     }
 
-    /** Leaving the screen ends the session, so its camera photos go with it. Kept until then
-     * rather than deleted after saving, so the user can still re-order and create again. */
     override fun onCleared() {
         super.onCleared()
         val context = getApplication<Application>()
@@ -213,8 +190,6 @@ class ImageToPdfViewModel @JvmOverloads constructor(
         pendingFile = null
     }
 
-    /** Rotates one image a further 90° clockwise (cumulative — four taps return to normal)
-     * and regenerates its thumbnail so the change is visible right away. */
     fun rotateImage(uri: Uri) {
         _uiState.update { state ->
             state.copy(images = state.images.map { item ->
@@ -224,8 +199,6 @@ class ImageToPdfViewModel @JvmOverloads constructor(
         regenerateThumbnail(uri)
     }
 
-    /** Sets (or clears, for a blank string) the caption baked into the bottom-left of the
-     * image — both the preview and the final PDF page. */
     fun setOverlayText(uri: Uri, text: String) {
         _uiState.update { state ->
             state.copy(images = state.images.map { item ->
@@ -272,9 +245,6 @@ class ImageToPdfViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Downsampled decode cap for the full-resolution embed — avoids OOM on very large photos
-     * while still producing a perfectly usable page image (most phone cameras shoot well
-     * above what a screen or printed page can resolve anyway). */
     private fun decodeForEmbedding(uri: Uri, rotationDegrees: Int, overlayText: String): Bitmap? {
         val context = getApplication<Application>()
         val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }

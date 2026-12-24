@@ -20,13 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
-/**
- * The sticky bottom call-to-action every tool screen ends on (Merge, Split, and Compress
- * once it's built) — a full-width, two-tone gradient pill from the current accent color
- * into indigo, matching the reference the user picked over the flat single-color button.
- * Disabled state just drops to a flat, muted fill rather than a dimmed gradient, since a
- * gradient at low opacity tends to look broken rather than "disabled."
- */
 @Composable
 fun GradientButton(
     text: String,

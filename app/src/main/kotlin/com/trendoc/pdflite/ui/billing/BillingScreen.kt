@@ -37,12 +37,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trendoc.pdflite.ui.common.GradientButton
 import com.trendoc.pdflite.ui.donate.DonationSection
 
-/**
- * The "Remove Ads" screen, reached from Home's top app bar. Two ways to clear the banner —
- * both time-limited rather than a forever unlock: watch a rewarded video for a couple of free
- * hours, or pay for a full day — plus the optional donation tiers underneath, which don't
- * touch ad state at all.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BillingScreen(onDone: () -> Unit, viewModel: BillingViewModel = viewModel()) {
@@ -81,8 +75,6 @@ fun BillingScreen(onDone: () -> Unit, viewModel: BillingViewModel = viewModel())
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // The rewarded video is an AdMob ad, not a Play purchase, so it stays available
-            // when billing is not — it used to sit inside the billing branch and vanish with it.
             OptionCard(
                 title = stringResource(R.string.billing_video_title),
                 subtitle = stringResource(R.string.billing_video_subtitle),

@@ -54,13 +54,6 @@ data class PdfToImageUiState(
         get() = pageCount > 0 && rangeError == null && !isConverting
 }
 
-/**
- * PDF -> Image(s), per docs/REQUIREMENTS.md §6.2: choose format/quality and an optional page
- * range (default all), render each page via [PdfRenderer], and save individual image files to
- * a user-chosen SAF directory (there are potentially many output files, so a directory picker
- * is the right save affordance here, not a single CreateDocument dialog — same reasoning as
- * Split's "split into ranges" mode).
- */
 class PdfToImageViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(PdfToImageUiState())
@@ -123,7 +116,6 @@ class PdfToImageViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(rangeInput = input, rangeError = error) }
     }
 
-    /** Zero-based page indices to convert — every page if [rangeInput] is blank. */
     private fun resolvePageIndices(): List<Int> {
         val input = _uiState.value.rangeInput
         val pageCount = _uiState.value.pageCount
@@ -156,9 +148,6 @@ class PdfToImageViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update { it.copy(isConverting = false, savedResultUris = uris) }
                 },
                 onFailure = {
-                    // The source PDF was already validated to open in onDocumentPicked, so a
-                    // failure here is far more likely to be an output problem (destination
-                    // folder permission revoked, disk full) than the source file itself.
                     _uiState.update {
                         it.copy(isConverting = false, errorMessage = getApplication<Application>().getString(PdfErrorMessages.SAVE_FAILED_OUTPUT_FOLDER))
                     }
@@ -282,7 +271,6 @@ class PdfToImageViewModel(application: Application) : AndroidViewModel(applicati
                     val width = (page.width * quality.renderScale).toInt().coerceAtLeast(1)
                     val height = (page.height * quality.renderScale).toInt().coerceAtLeast(1)
                     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                    // White background so JPEG (no alpha) doesn't render transparent areas black.
                     bitmap.eraseColor(android.graphics.Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
 

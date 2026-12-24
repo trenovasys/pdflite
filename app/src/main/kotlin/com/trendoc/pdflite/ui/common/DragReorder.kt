@@ -5,19 +5,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 
-/**
- * Minimal long-press drag-to-reorder tracking for a list of roughly fixed-height rows —
- * no external reorder library, since the screens that need this (Merge's file queue,
- * Image-to-PDF's image queue) already expose a real "swap adjacent items" ViewModel method
- * (`moveFile`/`moveImage`, both `(index: Int, delta: Int) -> Unit`). This just decides
- * *when* a drag has crossed enough of a row to trigger one of those swaps — it holds no
- * copy of the list itself, so it can't drift out of sync with the real data.
- *
- * [draggingIndexState]/[dragOffsetState] are hoisted via [remember] in the caller (so they
- * survive recomposition); [rowHeightPx]/[itemCount]/[onMove] are plain lambdas evaluated
- * fresh on every call, which matters because [itemCount] typically reads `uiState.files.size`
- * — a `remember`-wrapped closure would freeze that at whatever it was on first composition.
- */
 class DragReorderState(
     private val draggingIndexState: MutableState<Int?>,
     private val dragOffsetState: MutableState<Float>,
@@ -60,8 +47,6 @@ class DragReorderState(
     }
 }
 
-/** Creates a fresh [DragReorderState] every recomposition (cheap — it holds no state of
- * its own), backed by [MutableState]s that persist via [remember] across recompositions. */
 @Composable
 fun rememberDragReorderState(
     rowHeightPx: () -> Float,

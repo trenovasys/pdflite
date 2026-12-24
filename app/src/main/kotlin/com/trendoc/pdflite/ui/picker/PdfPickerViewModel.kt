@@ -17,12 +17,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Reference implementation of the pick-file -> background-process -> progress -> result
- * pattern described in docs/REQUIREMENTS.md §1.2. Every later tool screen (Merge, Split,
- * Compress, Convert) follows this same ViewModel shape, so this class doubles as the
- * template for those.
- */
 data class PdfPickerUiState(
     val isLoading: Boolean = false,
     val fileName: String? = null,
@@ -36,10 +30,8 @@ class PdfPickerViewModel(application: Application) : AndroidViewModel(applicatio
     private val _uiState = MutableStateFlow(PdfPickerUiState())
     val uiState: StateFlow<PdfPickerUiState> = _uiState.asStateFlow()
 
-    /** Called when the user picks a PDF via SafFileUtils.openSingleDocument. */
     fun onDocumentPicked(uri: Uri?) {
         if (uri == null) {
-            // No file selected — per §1.4, this is not an error state, just a no-op.
             return
         }
 
@@ -66,8 +58,6 @@ class PdfPickerViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 },
                 onFailure = { error ->
-                    // Per §1.4: plain-language error, never a raw stack trace — and a
-                    // distinct message when the cause is specifically a password-protected PDF.
                     _uiState.update {
                         it.copy(isLoading = false, errorMessage = getApplication<Application>().getString(PdfErrorMessages.forOpenFailure(error)))
                     }
@@ -76,7 +66,6 @@ class PdfPickerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /** Runs on Dispatchers.IO — renders every page of the PDF at [uri] to a bitmap. */
     private fun renderThumbnails(uri: Uri): Result<Pair<Int, List<Bitmap>>> {
         var pfd: ParcelFileDescriptor? = null
         var renderer: PdfRenderer? = null
@@ -88,8 +77,6 @@ class PdfPickerViewModel(application: Application) : AndroidViewModel(applicatio
             val bitmaps = mutableListOf<Bitmap>()
             for (pageIndex in 0 until renderer.pageCount) {
                 renderer.openPage(pageIndex).use { page ->
-                    // Thumbnail-sized render; full-resolution rendering is deferred to
-                    // the actual tool screens (Split's page grid, PDF->Image conversion).
                     val bitmap = Bitmap.createBitmap(
                         page.width.coerceAtMost(600),
                         page.height.coerceAtMost(800),

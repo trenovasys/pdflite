@@ -8,7 +8,6 @@ import java.io.IOException
 class PdfErrorMessagesTest {
 
     @Test fun `PdfBox's password exception reads as password protected`() {
-        // PdfBox only constructs this itself (the constructor is package-private).
         val error = InvalidPasswordException::class.java
             .getDeclaredConstructor(String::class.java)
             .apply { isAccessible = true }

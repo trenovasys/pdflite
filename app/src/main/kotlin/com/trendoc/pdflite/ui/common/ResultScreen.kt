@@ -37,20 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.trendoc.pdflite.util.startActivitySafely
 import androidx.compose.ui.unit.dp
 
-/** The same "approved" green used across the app for success states (compression results,
- * this screen's check mark) — kept separate from the user's accent color, which drives
- * primary actions, not confirmations. */
 private val ApprovedGreen = Color(0xFF2F8F62)
 
-/**
- * Shared "success" screen per docs/REQUIREMENTS.md §1.2: output filename, Open, Share,
- * and Done (return to Home) actions. Every tool (Merge, Split, Compress, Convert) reuses
- * this instead of five near-identical result screens.
- *
- * @param resultUri content Uri of the produced file (as returned by ACTION_CREATE_DOCUMENT).
- * @param mimeType MIME type used for the Open/Share intents (e.g. "application/pdf").
- * @param subtitle optional extra line under the filename (e.g. compression before/after size).
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ResultScreen(

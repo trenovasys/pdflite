@@ -57,9 +57,6 @@ private val pages = listOf(
     )
 )
 
-/** First-launch walkthrough, shown once per install (see [OnboardingRepository]).
- * A simple 3-page swipeable intro rather than a tutorial overlay, since none of the
- * app's screens are complex enough to need in-context coach marks. */
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
     val pagerState = rememberPagerState(pageCount = { pages.size })

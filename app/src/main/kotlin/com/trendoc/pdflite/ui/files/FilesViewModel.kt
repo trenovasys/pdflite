@@ -30,8 +30,6 @@ data class FileEntry(
 
 data class FilesUiState(
     val rootUri: Uri? = null,
-    /** Stack of directory Uris from root to the currently viewed folder — the last entry
-     * is what's shown; popping it navigates up one level. */
     val pathStack: List<Uri> = emptyList(),
     val entries: List<FileEntry> = emptyList(),
     val isLoading: Boolean = false
@@ -39,13 +37,6 @@ data class FilesUiState(
     val canGoUp: Boolean get() = pathStack.isNotEmpty()
 }
 
-/**
- * A minimal SAF-backed folder browser — the "Files" bottom-nav tab. The user grants access
- * to one folder tree (e.g. Downloads) via the system picker; TrenDoc remembers it (a
- * persisted Uri permission) so they don't have to re-grant it every launch. This is
- * read-only browsing to find and open a PDF, not a general file manager (no rename/move/
- * delete) — opening a PDF here hands it to View PDF, same as any other entry point.
- */
 class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(FilesUiState())
     val uiState: StateFlow<FilesUiState> = _uiState.asStateFlow()
@@ -111,9 +102,6 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                         ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
                         ?: emptyList()
                 } catch (e: SecurityException) {
-                    // The granted tree's permission was revoked or never persisted (e.g. the
-                    // OS reclaimed it after a factory reset or storage change) — an empty
-                    // folder is the honest result, not a crash.
                     emptyList()
                 }
             }

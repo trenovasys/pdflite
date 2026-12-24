@@ -75,8 +75,6 @@ import com.trendoc.pdflite.ui.common.rememberDragReorderState
 import com.trendoc.pdflite.util.CameraCaptureUtils
 import com.trendoc.pdflite.util.SafFileUtils
 
-/** Image(s) -> PDF screen, per docs/REQUIREMENTS.md §6.1. Same reorderable-list shape as
- * Merge, since both are "pick several, order matters, produce one PDF." */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImageToPdfScreen(
@@ -90,12 +88,6 @@ fun ImageToPdfScreen(
         contract = SafFileUtils.openMultipleDocuments
     ) { uris -> viewModel.onImagesPicked(uris) }
 
-    // TakePicture needs the destination Uri decided *before* launch (unlike the gallery
-    // pickers above, which hand one back) — held here so the result callback below can see
-    // which Uri the camera actually wrote to. Must survive process death: launching the
-    // system camera can background (and get killed by) this activity on a memory-constrained
-    // device, and plain `remember` state would come back null when it's recreated, silently
-    // dropping the photo even though the camera reports success.
     var pendingCaptureUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
     val takePhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -105,7 +97,6 @@ fun ImageToPdfScreen(
         if (success && uri != null) {
             viewModel.onImagesPicked(listOf(uri))
         } else if (uri != null) {
-            // Cancelled: the camera may still have created an empty file.
             CameraCaptureUtils.deleteIfCapture(context, uri)
         }
     }
@@ -153,9 +144,6 @@ fun ImageToPdfScreen(
 
     val validCount = uiState.images.count { it.error == null }
 
-    // Tapping an image row opens it full-screen to view/rotate/caption before the PDF is
-    // built — the same file, re-decoded with whatever edits are applied, so what's shown
-    // here is exactly what ends up in the PDF page.
     var editingUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val editingItem = uiState.images.firstOrNull { it.uri == editingUri }
     if (editingItem != null) {
@@ -310,8 +298,6 @@ fun ImageToPdfScreen(
     }
 }
 
-/** "100% Offline" status pill plus the number of images queued, echoing the same
- * offline-first framing used on Home/View PDF — purely presentational. */
 @Composable
 private fun ImageToPdfStatusStrip(imageCount: Int) {
     Row(
@@ -435,11 +421,6 @@ private fun ImageRow(
     }
 }
 
-/** Full-screen view/edit for one queued image — rotate (90° per tap, cumulative) and an
- * optional caption baked into the bottom-left corner, both applied to the same bitmap
- * that ends up in the final PDF page (see [ImageToPdfViewModel.applyEdits]). Not a general
- * photo editor: no crop/filters/free-form text placement — just the two edits actually
- * useful for turning a photo into a document page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ImageEditScreen(

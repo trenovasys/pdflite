@@ -4,19 +4,12 @@ import android.content.Context
 import androidx.annotation.StringRes
 import com.trendoc.pdflite.R
 
-/** Why a ranges input was rejected: a string resource and its format arguments. */
 data class RangeProblem(@StringRes val message: Int, val args: List<Any> = emptyList()) {
     fun resolve(context: Context): String = context.getString(message, *args.toTypedArray())
 }
 
-/**
- * Split's "ranges" input — e.g. `1-3, 5, 7-9`, one output file per comma-separated part.
- * Pure so it can be unit tested without a ViewModel or a PDF.
- */
 object PageRanges {
 
-    /** The problem with [input] against a document of [pageCount] pages, or null when it is
-     * valid (a blank input is "nothing entered yet", not an error). */
     fun validate(input: String, pageCount: Int): RangeProblem? {
         if (input.isBlank()) return null
         val parts = parts(input)
@@ -46,7 +39,6 @@ object PageRanges {
         return null
     }
 
-    /** Zero-based page indices, one list per output file. Only call on input [validate] accepted. */
     fun toPageGroups(input: String): List<List<Int>> =
         parts(input).map { part ->
             val range = part.split("-").map { it.trim() }

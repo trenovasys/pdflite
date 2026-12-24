@@ -33,11 +33,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trendoc.pdflite.ui.common.ErrorCard
 import com.trendoc.pdflite.util.SafFileUtils
 
-/**
- * Step 1 proof screen: pick a PDF via SAF, render its pages via PdfRenderer, show
- * thumbnails in a grid. This validates the plumbing that every later tool screen
- * (Merge, Split, Compress, Convert) will build on.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PdfPickerScreen(

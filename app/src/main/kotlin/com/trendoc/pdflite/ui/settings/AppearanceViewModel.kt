@@ -18,11 +18,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/**
- * Backs the Appearance screen. Every setter writes straight through to [AppearanceRepository]
- * (DataStore) — there's no local "unsaved" state or a separate Save action, matching how
- * system Settings apps apply a change the moment it's picked.
- */
 class AppearanceViewModel @JvmOverloads constructor(
     application: Application,
     private val repository: AppearanceRepository = application.appContainer.appearance

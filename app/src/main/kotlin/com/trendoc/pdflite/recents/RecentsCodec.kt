@@ -3,10 +3,6 @@ package com.trendoc.pdflite.recents
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * [RecentEntry] as stored, with the Uri kept as its string. Keeping the codec free of
- * `android.net.Uri` lets it run in plain JVM unit tests.
- */
 data class StoredRecent(
     val uri: String,
     val displayName: String,
@@ -16,13 +12,10 @@ data class StoredRecent(
     val sourceLabel: String
 )
 
-/** The Recents list's storage format and its ordering rules. */
 object RecentsCodec {
 
     const val MAX_ENTRIES = 20
 
-    /** Unreadable or missing data is an empty list, never a crash — a corrupt preference
-     * file must not stop the app opening. */
     fun decode(raw: String?): List<StoredRecent> {
         if (raw.isNullOrBlank()) return emptyList()
         return try {
@@ -59,8 +52,6 @@ object RecentsCodec {
         return array.toString()
     }
 
-    /** Puts [entry] first, dropping any older entry for the same Uri (re-touching a file moves
-     * it to the top rather than duplicating it), and keeps at most [MAX_ENTRIES]. */
     fun upsert(current: List<StoredRecent>, entry: StoredRecent): List<StoredRecent> =
         (listOf(entry) + current.filterNot { it.uri == entry.uri }).take(MAX_ENTRIES)
 }

@@ -63,13 +63,6 @@ import com.trendoc.pdflite.appearance.HomeLayout
 import com.trendoc.pdflite.appearance.MutedTint
 import com.trendoc.pdflite.appearance.ThemeMode
 
-/**
- * Lets the user pick an accent color, three secondary color roles (Card/Border/Muted — a
- * scoped-down stand-in for a full per-token theme editor), a Home background style, a Home
- * layout, and light/dark/system. Every control writes straight to [AppearanceViewModel],
- * which persists via DataStore, so the rest of the app (starting with
- * [com.trendoc.pdflite.ui.home.HomeScreen]) reflects a change immediately.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceScreen(onBack: () -> Unit) {
@@ -201,8 +194,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         )
                     }
                 )
-                // UMP requires a way to revisit the consent choice wherever it applies
-                // (EEA/UK); elsewhere it reports not-required and the row stays hidden.
                 val privacyOptionsRequired by AdConsent.privacyOptionsRequired.collectAsState()
                 if (privacyOptionsRequired) {
                     PrivacyPolicyRow(
@@ -216,8 +207,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
     }
 }
 
-/** Set once the privacy policy page (store-listing/privacy-policy.html) is hosted —
- * see docs on Play Console's "Privacy policy" requirement. */
 private const val PRIVACY_POLICY_URL = "https://trenovasys.com/trendoc/privacy-policy.html"
 
 @Composable
@@ -257,16 +246,12 @@ private fun SectionLabel(text: String) {
         text = text.uppercase(),
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        // Lets TalkBack users jump section to section instead of swiping every swatch.
         modifier = Modifier.semantics { heading() }
     )
 }
 
 @Composable
 private fun ColorDot(label: String, color: Color, selected: Boolean, onClick: () -> Unit) {
-    // A 48dp touch target around the 36dp swatch. selectable() with a radio role gives
-    // TalkBack the name, the selected state and "one of a group" — the colour alone, shown
-    // only by a border, told a screen-reader user nothing.
     Box(
         modifier = Modifier
             .size(48.dp)
@@ -355,7 +340,6 @@ private fun LayoutTile(
     }
 }
 
-/** Display names for enum constants that used to be shown via `name.lowercase()`. */
 @StringRes
 private fun HomeLayout.labelRes(): Int = when (this) {
     HomeLayout.BENTO -> R.string.appearance_layout_bento

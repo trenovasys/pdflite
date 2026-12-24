@@ -70,9 +70,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.trendoc.pdflite.ui.common.ToolAvatar
 import com.trendoc.pdflite.ui.settings.AppearanceViewModel
 
-/** One entry in the Home screen's tool list (§2 / design system "Home layout" section).
- * [linkText] is the short colored CTA line at the bottom of a Document Utilities card
- * (e.g. "Organize", "Select Pages"), matching the design reference's card footer. */
 private data class ToolCard(
     @StringRes val label: Int,
     @StringRes val description: Int,
@@ -83,24 +80,6 @@ private data class ToolCard(
     val glyph: ImageVector
 )
 
-/**
- * Home screen per docs/REQUIREMENTS.md §2. Tool arrangement is a user preference
- * ([HomeLayout], see AppearanceScreen) rather than one fixed layout:
- * - [HomeLayout.BENTO] (default): View PDF gets the one hero card (the app's core
- *   feature); every other tool is a uniform white "Document Utilities" card in a 2-column
- *   grid below it — icon square + badge + title + description + a colored link line,
- *   rather than each tool having its own tinted card background.
- * - [HomeLayout.LIST]: flat rows with a tinted icon avatar, a short badge, and a chevron —
- *   the flat/utilitarian alternative from the design system's Home layout options.
- * - [HomeLayout.FEATURED]: each tool keeps its own full-width tinted card (its own [ToolCard.tint]
- *   as the card background, not a uniform white surface) — the "bold, colorful" alternative.
- * - [HomeLayout.CAROUSEL]: the hero card, then the rest of the tools in a horizontally
- *   swipeable row instead of a fixed grid — for a one-handed, thumb-swipe browsing feel.
- *
- * Every tool card below routes to its real feature screen (see TrenDocNavHost) — Merge,
- * Split, Compress, Image<->PDF, PDF->Image, View PDF, and Fill Forms are all built.
- */
-// View PDF is the core feature (read/zoom/pan/swipe/presentation) — it gets the hero card.
 private val bigTool = ToolCard(
     R.string.tool_view_pdf_label, R.string.tool_view_pdf_desc, R.string.tool_view_pdf_badge, R.string.tool_view_pdf_link,
     "view_pdf", Color(0xFF3B7FB5), Icons.Filled.Visibility
@@ -121,19 +100,15 @@ private val documentTools = listOf(
     ToolCard(
     R.string.tool_pdf_to_image_label, R.string.tool_pdf_to_image_desc, R.string.tool_pdf_to_image_badge, R.string.tool_pdf_to_image_link,
     "pdf_to_image", Color(0xFF7A4B8A), Icons.Filled.Image),
-    // Structured AcroForm fields only (§10) — not freeform text editing anywhere on the page.
     ToolCard(
     R.string.tool_fill_forms_label, R.string.tool_fill_forms_desc, R.string.tool_fill_forms_badge, R.string.tool_fill_forms_link,
     "fill_forms", Color(0xFF4A8B5C), Icons.Filled.EditNote),
-    // Works where Fill Forms cannot: a scanned claim or application form carries no AcroForm
-    // fields at all, so there is nothing to fill — this types straight onto the page instead.
     ToolCard(
     R.string.tool_add_text_label, R.string.tool_add_text_desc, R.string.tool_add_text_badge, R.string.tool_add_text_link,
     "add_text", Color(0xFFB5643B), Icons.Filled.TextFields),
 )
 private val allTools = listOf(bigTool) + documentTools
 
-/** "2h 14m" / "38m" for the top bar's "Ad-free (...)" label. */
 @Composable
 private fun formatRemaining(millis: Long): String {
     val totalMinutes = millis / 60_000
@@ -177,11 +152,6 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    // "Remove Ads" stays a persistent, non-modal top-bar action. Always tappable,
-                    // even during an active ad-free window, so the user can check the remaining
-                    // time or extend it. The banner itself is global now (see TrenDocNavHost),
-                    // not owned by this screen. Appearance is reached via the bottom nav's
-                    // "Settings" tab now, not a separate top-bar icon.
                     TextButton(onClick = onOpenBilling) {
                         Text(if (remainingMillis > 0) stringResource(R.string.home_ad_free_remaining, formatRemaining(remainingMillis)) else stringResource(R.string.common_remove_ads))
                     }
@@ -240,9 +210,6 @@ private fun HomeBento(
     }
 }
 
-/** "On-Device Recents" preview — the 3 most recent files this app has opened or produced,
- * with a "View All" link to the Recents tab. Reuses [com.trendoc.pdflite.recents.RecentsRepository]
- * directly (no separate ViewModel) since Home only needs a read-only, capped-length peek. */
 @Composable
 private fun RecentsPreviewStrip(
     darkGround: Boolean,
@@ -277,7 +244,6 @@ private fun RecentsPreviewStrip(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
-                    // 48dp tall target; the text alone made it 45dp.
                     .heightIn(min = 48.dp)
                     .clickable(role = Role.Button, onClick = onOpenRecents)
                     .padding(4.dp),
@@ -323,14 +289,10 @@ private fun RecentsPreviewStrip(
     }
 }
 
-/** Localised "1.2 MB" / "340 kB" — the platform formatter picks units and decimal marks. */
 @Composable
 private fun formatBytes(bytes: Long): String =
     android.text.format.Formatter.formatShortFileSize(LocalContext.current, bytes)
 
-/** The single hero card — View PDF, the app's core feature. White/surface card with an
- * icon-square + badge header, title, description, and a full-width primary button,
- * matching the design reference's hero-card treatment. */
 @Composable
 private fun HeroToolCard(tool: ToolCard, onClick: () -> Unit, onCrystal: Boolean) {
     val contentColor = if (onCrystal) Color(0xFFF4F2EC) else MaterialTheme.colorScheme.onSurface
@@ -370,9 +332,6 @@ private fun HeroToolCard(tool: ToolCard, onClick: () -> Unit, onCrystal: Boolean
     }
 }
 
-/** "100% Offline & Private" pill plus the three-point trust strip under the app name,
- * matching the design reference's header treatment. Purely presentational — no new
- * capability, just surfacing what the app already does (no cloud upload, ever). */
 @Composable
 private fun OfflineBadgeStrip(darkGround: Boolean) {
     val contentColor = if (darkGround) Color(0xFFD7D3C8) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -401,8 +360,6 @@ private fun OfflineBadgeStrip(darkGround: Boolean) {
     }
 }
 
-/** A small section label with a trailing "Local Execution" pill, echoing the header's
- * offline-first framing right above the tool grid it introduces. */
 @Composable
 private fun SectionHeader(title: String, darkGround: Boolean, modifier: Modifier = Modifier) {
     val titleColor = if (darkGround) Color(0xFFF4F2EC) else MaterialTheme.colorScheme.onSurface
@@ -431,9 +388,6 @@ private fun HomeList(onToolSelected: (String) -> Unit) {
     }
 }
 
-/** The "bold, colorful" layout — each tool keeps its own full-width card tinted in its
- * identity color (design system's per-tool tint), rather than Bento's uniform white
- * utility cards. View PDF still gets top billing as the hero. */
 @Composable
 private fun HomeFeatured(
     onToolSelected: (String) -> Unit,
@@ -452,8 +406,6 @@ private fun HomeFeatured(
     }
 }
 
-/** A full-width card in the tool's own identity color — [ToolCard.tint] as the surface,
- * white text/icon on top, instead of a colored accent line on a white card. */
 @Composable
 private fun FeaturedToolCard(tool: ToolCard, onClick: () -> Unit) {
     Card(
@@ -483,8 +435,6 @@ private fun FeaturedToolCard(tool: ToolCard, onClick: () -> Unit) {
     }
 }
 
-/** The hero card up top, then every other tool in a horizontally swipeable [LazyRow] instead
- * of a fixed grid — a one-handed, thumb-swipe way to browse tools. */
 @Composable
 private fun HomeCarousel(
     onToolSelected: (String) -> Unit,
@@ -522,9 +472,6 @@ private fun HomeCarousel(
     }
 }
 
-/** A uniform white "Document Utilities" card — small colored icon square, a badge chip,
- * title, description, and a colored link line at the bottom (e.g. "Organize"), matching
- * the design reference's card footer instead of a full tinted-card background. */
 @Composable
 private fun DocumentUtilityCard(
     tool: ToolCard,
@@ -601,13 +548,6 @@ private fun DocumentUtilityCard(
     }
 }
 
-/**
- * The flat/utilitarian List layout — a tinted circular icon avatar, title + a small colored
- * badge chip (e.g. "Multi-file", "Size preview"), a description line, and a trailing chevron,
- * on a plain, elevated white card. Each tool keeps its own identity tint for both its avatar
- * and its badge (not the single accent color) — Merge reads red, Split reads indigo, and so
- * on, the same variety as Bento's tiles.
- */
 @Composable
 private fun ListRow(tool: ToolCard, onClick: () -> Unit) {
     Card(

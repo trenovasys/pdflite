@@ -15,11 +15,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * The tinted icon avatar shown on every Home tool card — a real Material icon (from
- * material-icons-extended) matching the design reference's pictograms, rather than a
- * hand-drawn Canvas glyph.
- */
 @Composable
 fun ToolAvatar(
     icon: ImageVector,

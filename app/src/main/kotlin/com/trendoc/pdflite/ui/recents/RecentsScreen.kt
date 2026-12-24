@@ -40,11 +40,6 @@ import com.trendoc.pdflite.recents.RecentEntry
 import com.trendoc.pdflite.ui.common.FileIconAvatar
 import kotlin.math.roundToInt
 
-/**
- * The "Recents" bottom-nav tab — every file this app itself has opened (View PDF) or
- * produced (Merge/Split/Image-to-PDF/Fill Forms saves), most-recent-first. Deliberately
- * not a device-wide storage scan (see [com.trendoc.pdflite.recents.RecentsRepository]).
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecentsScreen(onOpenFile: (android.net.Uri) -> Unit, viewModel: RecentsViewModel = viewModel()) {
@@ -146,12 +141,10 @@ private fun RecentRow(entry: RecentEntry, onClick: () -> Unit, onRemove: () -> U
     }
 }
 
-/** Localised "1.2 MB" — the platform formatter picks units and decimal marks. */
 @Composable
 private fun formatSize(bytes: Long): String =
     if (bytes < 0) "—" else android.text.format.Formatter.formatShortFileSize(LocalContext.current, bytes)
 
-/** "5 minutes ago", "Yesterday"… — already translated by the platform for every locale. */
 private fun relativeTime(timestampMillis: Long): String =
     android.text.format.DateUtils.getRelativeTimeSpanString(
         timestampMillis,
@@ -159,9 +152,6 @@ private fun relativeTime(timestampMillis: Long): String =
         android.text.format.DateUtils.MINUTE_IN_MILLIS
     ).toString()
 
-/** The source tag is stored as a fixed English identifier ("Merge", "Split"…) — storing
- * translated text would freeze each entry in whatever language was active when it was saved.
- * Translate it here, at display time; anything unknown is shown as stored. */
 @Composable
 private fun sourceLabelText(stored: String): String = when (stored) {
     "View PDF" -> stringResource(R.string.recents_source_view_pdf)

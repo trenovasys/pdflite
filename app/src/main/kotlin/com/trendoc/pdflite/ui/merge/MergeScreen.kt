@@ -69,14 +69,6 @@ import com.trendoc.pdflite.ui.common.rememberDragReorderState
 
 import com.trendoc.pdflite.util.SafFileUtils
 
-/**
- * Merge PDFs screen, per docs/REQUIREMENTS.md §3.
- *
- * Note on reordering: the scaffold has no drag-and-drop dependency yet, so reordering
- * uses explicit up/down controls per row instead of drag handles. Swap in a
- * drag-and-drop list (e.g. reorderable) later without touching MergeViewModel —
- * moveFile(index, delta) already models "move by one position" either way.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MergeScreen(
@@ -97,7 +89,6 @@ fun MergeScreen(
         viewModel.onSaveLocationChosen(destination)
     }
 
-    // As soon as the merge finishes, prompt the user for a save location (§3.5).
     LaunchedEffect(uiState.readyToSave) {
         if (uiState.readyToSave) {
             saveLauncher.launch(uiState.defaultSaveName)
@@ -150,9 +141,6 @@ fun MergeScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Manifest summary row, matching the design reference's sticky
-                        // bottom-bar treatment — same file/page counts already shown
-                        // above the queue, restated here next to the primary action.
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -273,9 +261,6 @@ fun MergeScreen(
     }
 }
 
-/** The bigger "Add More PDF Documents" card from the design reference — same SAF picker
- * action as before, just styled as its own card with a subtitle and info chips instead
- * of a plain dashed button. */
 @Composable
 private fun AddMoreDocumentsCard(onClick: () -> Unit) {
     Card(
@@ -392,8 +377,6 @@ private fun MergeFileRow(
                         bitmap = item.thumbnail.asImageBitmap(),
                         contentDescription = pluralStringResource(R.plurals.merge_preview_file, item.pageCount, item.pageCount),
                         modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
-                            // Tap to open the file's pages full-screen and zoom in; the
-                            // drag handle, not the thumbnail, reorders.
                             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.common_preview)) { showPreview = true }
                     )
                     else -> Box(
@@ -401,8 +384,6 @@ private fun MergeFileRow(
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     )
                 }
-                // Page-count badge overlaid on the corner of the thumbnail, matching the
-                // design reference — only when we actually know the count (real data).
                 if (item.error == null && item.pageCount > 0) {
                     Box(
                         modifier = Modifier

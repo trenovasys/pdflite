@@ -10,9 +10,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 
-/** Backs the "Support TrenDoc" donation screen. Owns the [DonationRepository]'s connection
- * for exactly this screen's lifetime — opened in [init], closed in [onCleared] — same
- * pattern as [com.trendoc.pdflite.ui.billing.BillingViewModel]. */
 class DonationViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = DonationRepository(application)

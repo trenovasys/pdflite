@@ -70,10 +70,6 @@ import com.trendoc.pdflite.ui.common.GradientButton
 import com.trendoc.pdflite.ui.common.ResultScreen
 import com.trendoc.pdflite.util.SafFileUtils
 
-/**
- * Split / Extract Pages screen, per docs/REQUIREMENTS.md §4. Two modes toggled at the
- * top: extract checked pages into one PDF, or split by typed ranges into several.
- */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SplitScreen(
@@ -88,7 +84,6 @@ fun SplitScreen(
         contract = SafFileUtils.openSingleDocument
     ) { uri -> viewModel.onDocumentPicked(uri) }
 
-    // Pre-loaded when arriving from View PDF's "Extract Page" quick-action bridge.
     LaunchedEffect(initialUri) {
         if (initialUri != null) {
             viewModel.onDocumentPicked(initialUri)
@@ -103,7 +98,6 @@ fun SplitScreen(
         contract = SafFileUtils.openDocumentTree
     ) { uri -> viewModel.onSaveDirectoryChosen(uri) }
 
-    // Extract mode -> single save dialog. Split mode -> directory picker (§4.4).
     LaunchedEffect(uiState.readyToSave, uiState.mode) {
         if (uiState.readyToSave) {
             if (uiState.mode == SplitMode.EXTRACT_SELECTED) {
@@ -124,9 +118,6 @@ fun SplitScreen(
         return
     }
     if (uiState.savedResultUris.isNotEmpty()) {
-        // Split produced multiple files — the shared ResultScreen expects one Uri, so for
-        // now show the first file with a summary; a dedicated multi-file result view is a
-        // reasonable later refinement once this flow is validated with real users.
         ResultScreen(
             fileName = uiState.savedFileName ?: stringResource(R.string.split_result_name),
             resultUri = uiState.savedResultUris.first(),
@@ -193,10 +184,6 @@ fun SplitScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (uiState.fileName == null && uiState.isLoadingFile) {
-                // Pre-loaded from View PDF's "Extract Page" bridge — rendering the
-                // handed-off file's pages, not waiting on a pick. Showing "Select PDF"
-                // here (fileName is still null until rendering finishes) would look like
-                // the pre-load silently failed.
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -305,22 +292,16 @@ fun SplitScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(uiState.pages, key = { it.index }) { page ->
-                        // Demand-driven: the grid only composes cells near the viewport, so
-                        // only those pages are ever rasterized.
                         viewModel.requestThumbnail(page.index)
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                // Tap selects; long-press opens the page full-screen to zoom
-                                // in and check it before extracting.
                                 .combinedClickable(
                                     onClick = {
                                         if (uiState.mode == SplitMode.EXTRACT_SELECTED) viewModel.togglePage(page.index)
                                     },
                                     onLongClick = { previewPage = page.index },
                                     onLongClickLabel = stringResource(R.string.common_preview_page),
-                                    // A page is a checkbox: tapping includes or excludes it. The
-                                    // state was shown only by a border before.
                                     role = if (uiState.mode == SplitMode.EXTRACT_SELECTED) Role.Checkbox else null
                                 )
                                 .semantics {
@@ -346,8 +327,6 @@ fun SplitScreen(
                                             .alpha(if (uiState.mode == SplitMode.EXTRACT_SELECTED) 1f else 0.6f)
                                     )
                                 } else {
-                                    // Holds the cell at its final size while the thumbnail
-                                    // renders, so the grid doesn't collapse and reflow.
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -392,8 +371,6 @@ fun SplitScreen(
     }
 }
 
-/** "100% Offline" status pill plus the loaded document's page count, echoing the same
- * offline-first framing used on Home/View PDF — purely presentational. */
 @Composable
 private fun SplitStatusStrip(pageCount: Int) {
     Row(
@@ -417,9 +394,6 @@ private fun SplitStatusStrip(pageCount: Int) {
     }
 }
 
-/** A small pill button for the page-parity quick-select row (Odd/Even/Invert/Clear) —
- * each wired straight to a real [SplitViewModel] selection method, operating on the
- * document's actual page count, not a fixed/fabricated one. */
 @Composable
 private fun FilterChip(text: String, onClick: () -> Unit) {
     Box(
@@ -469,8 +443,6 @@ private fun SplitModeCard(
     onClick: () -> Unit,
     extraContent: (@Composable () -> Unit)? = null
 ) {
-    // The card is the radio option: its title names the radio for TalkBack, which a
-    // separately-clickable RadioButton beside the text never got.
     Card(
         modifier = Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         shape = RoundedCornerShape(12.dp),

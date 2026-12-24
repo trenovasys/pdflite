@@ -1,9 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Original document-with-lines glyph, matching the same mark used on the privacy
-     policy page (store-listing/privacy-policy.html) — a vector source rather than a
-     raster PNG, so the shape is versionable, recolorable, and legible at any launcher
-     icon size/mask shape. Centered within the adaptive-icon safe zone (the inner ~66dp
-     of the 108dp canvas). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"

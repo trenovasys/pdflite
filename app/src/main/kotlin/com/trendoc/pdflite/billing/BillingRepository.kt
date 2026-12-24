@@ -23,15 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The "Remove Ads" product — must be created in Play Console's Monetization > Products >
- * In-app products with this exact ID before purchases can succeed on a real listing (see
- * docs/REQUIREMENTS.md §7). Consumable rather than a one-time forever unlock: each purchase
- * grants [PAID_REMOVAL_DURATION_MILLIS] of ad-free time and can be bought again once that
- * window runs out, the same shape as the rewarded-video path in [RewardedAdRepository]. */
 const val REMOVE_ADS_PRODUCT_ID = "remove_ads"
 
-/** UI-facing state for the Remove Ads screen. [priceText] is only populated once
- * [BillingClient.ProductDetails] has actually been fetched from Play — never hardcoded. */
 data class BillingUiState(
     val isConnecting: Boolean = true,
     val priceText: String? = null,
@@ -41,15 +34,6 @@ data class BillingUiState(
     val errorMessage: String? = null
 )
 
-/**
- * Wraps the Play Billing Library for the single "Remove Ads" consumable product. Owned by
- * [com.trendoc.pdflite.ui.billing.BillingViewModel], which forwards its own [viewModelScope]
- * lifetime via [start]/[close].
- *
- * Per docs/REQUIREMENTS.md §7's edge case ("Billing unavailable... show a plain message, don't
- * crash; ads remain shown until purchase can complete"), every entry point into the client
- * degrades to [BillingUiState.billingUnavailable] rather than throwing.
- */
 class BillingRepository(
     context: Context,
     private val entitlementRepository: EntitlementRepository
@@ -82,9 +66,6 @@ class BillingRepository(
         )
         .build()
 
-    /** Opens the connection, then loads the product's live price. No purchase-history query on
-     * start — a consumable has nothing standing to restore once its window has been consumed,
-     * unlike the old non-consumable model. */
     fun start() {
         _uiState.update { it.copy(isConnecting = true, billingUnavailable = false, errorMessage = null) }
         billingClient.startConnection(object : BillingClientStateListener {
@@ -97,9 +78,6 @@ class BillingRepository(
             }
 
             override fun onBillingServiceDisconnected() {
-                // The library retries reconnection internally on the next call; surfacing this
-                // here would just flash an error during a transient drop, so only a
-                // user-triggered buy() against a disconnected client reports an error.
             }
         })
     }
@@ -116,11 +94,6 @@ class BillingRepository(
             )
             .build()
 
-        // Play Billing 8 changed this callback's second argument from a plain
-        // List<ProductDetails> to a QueryProductDetailsResult, which also carries the
-        // products Play couldn't fetch. Only the fetched list matters here — an unfetched
-        // "remove_ads" falls through to the same billingUnavailable state as any other
-        // failure to load a price.
         billingClient.queryProductDetailsAsync(params) { result, queryResult ->
             val details = queryResult.productDetailsList.firstOrNull()
             if (result.responseCode == BillingClient.BillingResponseCode.OK && details != null) {
@@ -160,13 +133,10 @@ class BillingRepository(
         scope.launch { entitlementRepository.grantAdFreeFor(PAID_REMOVAL_DURATION_MILLIS) }
         _uiState.update { it.copy(isPurchasing = false, justGranted = true, errorMessage = null) }
 
-        // Consumable, not acknowledge-only: consuming immediately is what lets the same
-        // product be bought again once this window runs out.
         val consumeParams = ConsumeParams.newBuilder()
             .setPurchaseToken(purchase.purchaseToken)
             .build()
-        billingClient.consumeAsync(consumeParams) { _, _ -> /* entitlement already granted above
-            regardless of the consume call's own result */ }
+        billingClient.consumeAsync(consumeParams) { _, _ -> }
     }
 
     fun clearError() {
@@ -175,12 +145,8 @@ class BillingRepository(
 
     fun close() {
         billingClient.endConnection()
-        // Without this the SupervisorJob created above outlives the repository — the owning
-        // BillingViewModel calls close() from onCleared(), so anything still running here
-        // would leak past the screen it belongs to.
         scope.cancel()
     }
 }
 
-/** How long a single paid "Remove Ads" purchase removes the banner for. */
-const val PAID_REMOVAL_DURATION_MILLIS = 24L * 60 * 60 * 1000 // 1 day
+const val PAID_REMOVAL_DURATION_MILLIS = 24L * 60 * 60 * 1000

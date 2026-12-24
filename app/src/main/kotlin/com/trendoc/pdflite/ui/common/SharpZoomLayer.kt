@@ -28,24 +28,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-/** A crisp render of the part of the page that was on screen, in content pixels. */
 private class Tile(val bitmap: Bitmap, val left: Float, val top: Float, val width: Float, val height: Float)
 
-/**
- * Keeps a zoomed page sharp. Place inside [ZoomPanBox]'s content, above the page image and
- * below any overlays.
- *
- * Magnifying the page bitmap only enlarges its pixels, and rendering the whole page at 6x
- * would need hundreds of MB. Instead, once a pinch or pan settles, this renders **only the
- * visible region** at exactly screen resolution (PdfRenderer takes a transform matrix) and
- * draws it over that region. Memory stays at one viewport-sized bitmap at any zoom level.
- *
- * The tile is placed in content coordinates, so it moves with the page while the user keeps
- * panning — it just may not cover the new area until the next render arrives a moment later.
- *
- * Assumes the [ZoomPanBox] viewport is the page itself (content size == viewport size), which
- * is how every page-editing screen uses it.
- */
 @OptIn(FlowPreview::class)
 @Composable
 fun BoxScope.SharpZoomLayer(
@@ -80,8 +64,6 @@ fun BoxScope.SharpZoomLayer(
                 val heightPx = ((bottom - top) * scale).roundToInt()
                 if (widthPx < 8 || heightPx < 8) return@collectLatest
 
-                // Page points -> content px -> magnified screen px, shifted so the visible
-                // region's top-left lands at the bitmap origin.
                 val pxPerPoint = contentWidthPx / pageWidthPt.coerceAtLeast(1f) * scale
                 val matrix = Matrix().apply {
                     postScale(pxPerPoint, pxPerPoint)

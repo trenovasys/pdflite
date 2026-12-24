@@ -53,8 +53,6 @@ import com.trendoc.pdflite.ui.common.FileIconAvatar
 import com.trendoc.pdflite.ui.common.ResultScreen
 import com.trendoc.pdflite.util.SafFileUtils
 
-/** PDF -> Image(s), per docs/REQUIREMENTS.md §6.2: format + quality + optional page range,
- * rendered via PdfRenderer, saved as individual files to a chosen directory. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PdfToImageScreen(
@@ -218,8 +216,6 @@ fun PdfToImageScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // The whole row toggles, so TalkBack reads "Export as ZIP, switch, off"
-                    // as one control instead of an unnamed switch beside some text.
                     Row(
                         modifier = Modifier.fillMaxWidth().toggleable(
                             value = uiState.exportAsZip,
@@ -245,8 +241,6 @@ fun PdfToImageScreen(
     }
 }
 
-/** "100% Offline" status pill plus the loaded document's page count, echoing the same
- * offline-first framing used on Home/View PDF — purely presentational. */
 @Composable
 private fun PdfToImageStatusStrip(pageCount: Int) {
     Row(

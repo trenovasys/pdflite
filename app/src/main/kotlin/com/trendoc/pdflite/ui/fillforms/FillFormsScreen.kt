@@ -78,12 +78,6 @@ import com.trendoc.pdflite.ui.common.ZoomPanBox
 import com.trendoc.pdflite.ui.common.rememberZoomPanState
 import com.trendoc.pdflite.util.SafFileUtils
 
-/**
- * Fill Existing PDF Forms, per docs/REQUIREMENTS.md §10. Renders each page that has fields
- * (via [FillFormsViewModel]) and overlays a native input at each field's own on-page
- * position — a text box, a checkbox, a radio dot, or a dropdown, matching the field type
- * PdfBox-Android reports.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FillFormsScreen(
@@ -94,7 +88,6 @@ fun FillFormsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    // Pre-loaded when reached via View PDF's "Fill Forms" quick-action bridge.
     LaunchedEffect(initialUri) {
         if (initialUri != null) viewModel.onDocumentPicked(initialUri)
     }
@@ -181,10 +174,6 @@ fun FillFormsScreen(
                     }
                 }
                 uiState.hasNoFields -> {
-                    // Stating the problem and stopping there is a dead end — and it is the
-                    // common case, since scanned claim and application forms carry no
-                    // AcroForm fields at all. Hand the same document straight to Add Text,
-                    // which types onto the page instead of into fields.
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -220,8 +209,6 @@ fun FillFormsScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         items(uiState.pages, key = { it.pageIndex }) { page ->
-                            // Composed only near the viewport, so in lazy mode only those pages
-                            // are ever rendered; a no-op for a page already in hand.
                             LaunchedEffect(page.pageIndex) { viewModel.requestPage(page.pageIndex) }
                             FormPageView(
                                 sourceUri = uiState.sourceUri,
@@ -243,8 +230,6 @@ fun FillFormsScreen(
     }
 }
 
-/** "100% Offline" status pill plus the number of form fields found, echoing the same
- * offline-first framing used on Home/View PDF — purely presentational. */
 @Composable
 private fun FillFormsStatusStrip(fieldCount: Int, pageCount: Int) {
     Row(
@@ -272,7 +257,6 @@ private fun FillFormsStatusStrip(fieldCount: Int, pageCount: Int) {
 private fun FormPageView(
     sourceUri: android.net.Uri?,
     page: FormPage,
-    /** Null while the page renders (lazy mode) — layout and fields don't wait for it. */
     bitmap: android.graphics.Bitmap?,
     widgets: List<FormWidget>,
     fieldValues: Map<String, String>,
@@ -284,19 +268,9 @@ private fun FormPageView(
 ) {
     val density = LocalDensity.current
 
-    // The page is laid out at whatever width the parent actually allows — NOT at the
-    // bitmap's own pixel width. Sizing the container to bitmap.width.toDp() (411dp for a
-    // 1080px render on a 2.625-density screen) overflowed the 16dp screen padding, so the
-    // Image scaled itself down to fit and centred vertically inside the taller container,
-    // while the widget overlays kept using unscaled, top-anchored coordinates. Every
-    // overlay therefore sat ~54px too high and drifted further out the further down the
-    // page it was. Deriving the scale from the real width keeps bitmap and overlays in one
-    // coordinate space.
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val displayWidthDp = maxWidth
         val displayWidthPx = with(density) { displayWidthDp.toPx() }
-        // Points -> displayed pixels straight from the page's own size, so layout and every
-        // field position are the same whether or not the page image is in memory yet.
         val pointsToPx = displayWidthPx / page.widthPt.coerceAtLeast(1f)
         val displayHeightPx = page.heightPt * pointsToPx
         val displayHeightDp = with(density) { displayHeightPx.toDp() }
@@ -311,8 +285,6 @@ private fun FormPageView(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                // The container is already the page's aspect ratio, so this only guards
-                // against a rounding difference reintroducing letterboxing.
                 contentScale = ContentScale.FillBounds
             )
         } else {
@@ -332,8 +304,6 @@ private fun FormPageView(
             )
         }
         widgets.forEach { widget ->
-            // PDF rects are bottom-left-origin points; flip to the bitmap's top-left-origin
-            // pixel space, then to dp, using this specific page's own render scale.
             val leftPx = widget.rect.left * pointsToPx
             val topPx = (page.heightPt - widget.rect.top) * pointsToPx
             val widthPx = widget.rect.width * pointsToPx
@@ -359,18 +329,13 @@ private fun FormPageView(
                     FieldKind.CHECKBOX -> CheckboxOverlay(
                         label = widget.label,
                         checked = fieldValues[widget.groupId] == widget.onValue,
-                        // The PDF's own box size. The 48dp tap area is separate (FieldTouchTarget), so
-                        // the drawing no longer needs a 20dp floor — which grew it over its label.
                         size = minOf(widthDp, heightDp).coerceAtLeast(10.dp),
                         enabled = !widget.isReadOnly,
                         onClick = { onCheckboxToggle(widget.groupId, widget.onValue ?: "Yes") }
                     )
                     FieldKind.RADIO -> RadioOverlay(
-                        // Option first, then its group: "Female, Gender".
                         label = listOfNotNull(widget.onValue, widget.label).joinToString(", "),
                         selected = fieldValues[widget.groupId] == widget.onValue,
-                        // The PDF's own box size. The 48dp tap area is separate (FieldTouchTarget), so
-                        // the drawing no longer needs a 20dp floor — which grew it over its label.
                         size = minOf(widthDp, heightDp).coerceAtLeast(10.dp),
                         enabled = !widget.isReadOnly,
                         onClick = { onRadioSelect(widget.groupId, widget.onValue ?: return@RadioOverlay) }
@@ -384,7 +349,6 @@ private fun FormPageView(
                         multiSelect = widget.isMultiSelect,
                         enabled = !widget.isReadOnly,
                         onSelect = {
-                            // Multi-select toggles one option in/out; single-select replaces.
                             if (widget.isMultiSelect) onChoiceToggle(widget.groupId, it)
                             else onChoiceSelect(widget.groupId, it)
                         }
@@ -413,15 +377,11 @@ private fun TextFieldOverlay(
     maxLength: Int?,
     onValueChange: (String) -> Unit
 ) {
-    // A read-only field is drawn in muted grey rather than the editable accent tint, so it
-    // reads as "issued, not yours to change" before the user even taps it.
     val accent =
         if (readOnly) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     BasicTextField(
         value = value,
         onValueChange = { new ->
-            // /MaxLen is a hard limit in the PDF spec; a viewer that lets the user type past
-            // it produces a value the field can't actually hold.
             if (maxLength == null || new.length <= maxLength) onValueChange(new)
         },
         readOnly = readOnly,
@@ -435,14 +395,10 @@ private fun TextFieldOverlay(
             .background(accent.copy(alpha = 0.10f))
             .border(1.dp, accent.copy(alpha = 0.5f))
             .padding(horizontal = 2.dp)
-            // Named from the PDF field itself; a bare BasicTextField is just "edit box".
             .semantics { contentDescription = label }
     )
 }
 
-/** A signature field can't be filled here — signing needs a certificate this app doesn't
- * handle — but it must still be visible, otherwise a form's signature box just isn't there
- * and the user has no idea the document expects one. */
 @Composable
 private fun SignatureOverlay(label: String, width: Dp, height: Dp) {
     val signatureDescription = stringResource(R.string.fill_forms_signature_description, label)
@@ -488,12 +444,6 @@ private fun CheckboxOverlay(label: String, checked: Boolean, size: Dp, enabled: 
     }
 }
 
-/**
- * A touch target of at least 48dp centred on a form widget drawn at its PDF size.
- * Checkboxes on real forms are often 8–12pt — far below what a finger (or Play's pre-launch
- * accessibility check) needs. The drawn box keeps its exact size and position so it still
- * lines up with the page; only the tappable area grows, shifted back by half the growth.
- */
 @Composable
 private fun FieldTouchTarget(size: Dp, modifier: Modifier, content: @Composable () -> Unit) {
     val target = maxOf(size, 48.dp)
@@ -547,8 +497,6 @@ private fun ChoiceOverlay(
     onSelect: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    // The UI state carries a multi-select field's selections as one separator-joined
-    // string; split it back out so each option can show its own tick.
     val selected = remember(value) {
         value.split(MULTI_VALUE_SEPARATOR).filter { it.isNotEmpty() }
     }
@@ -566,9 +514,6 @@ private fun ChoiceOverlay(
                 .height(height)
                 .background(accent.copy(alpha = 0.10f))
                 .border(1.dp, accent.copy(alpha = 0.5f))
-                // "Country, Canada, drop down list": the field name, then the current value.
-                // Set as one node — clickable() and the role otherwise land on separate
-                // semantics nodes and TalkBack reads an unnamed list.
                 .clearAndSetSemantics {
                     contentDescription = choiceDescription
                     role = Role.DropdownList
@@ -591,8 +536,6 @@ private fun ChoiceOverlay(
                     text = { Text(if (multiSelect && isSelected) "✓ $option" else option) },
                     onClick = {
                         onSelect(option)
-                        // A multi-select list stays open so several options can be ticked in
-                        // one go; a single-select dropdown closes on the first pick.
                         if (!multiSelect) expanded = false
                     }
                 )

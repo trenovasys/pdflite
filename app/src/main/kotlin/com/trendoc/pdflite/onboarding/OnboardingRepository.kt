@@ -9,8 +9,6 @@ import kotlinx.coroutines.flow.map
 
 private val Context.onboardingDataStore by preferencesDataStore(name = "onboarding_preferences")
 
-/** Tracks whether the first-launch walkthrough has been completed, so it only ever
- * shows once per install (see [com.trendoc.pdflite.nav.TrenDocNavHost]'s start destination). */
 class OnboardingRepository(private val context: Context) {
 
     private object Keys {

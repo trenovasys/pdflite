@@ -23,11 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-/**
- * The small colored-circle file avatar reused on every file row (Merge, Split) — a simple
- * hand-drawn page glyph (three lines on a folded-corner rect) rather than a Material icon,
- * since the app only depends on material-icons-core's small curated set, not -extended.
- */
 @Composable
 fun FileIconAvatar(
     modifier: Modifier = Modifier,
@@ -51,7 +46,6 @@ fun FileIconAvatar(
     }
 }
 
-/** A soft, tinted instructional banner — e.g. "Drag or tap arrows to reorder before merging." */
 @Composable
 fun InfoBanner(text: String, modifier: Modifier = Modifier) {
     Row(
@@ -66,8 +60,6 @@ fun InfoBanner(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** A dashed-border "add more" affordance — reads as additive/optional, distinct from the
- * solid primary action at the bottom of the screen. */
 @Composable
 fun DashedAddButton(
     text: String,

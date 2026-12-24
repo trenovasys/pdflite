@@ -1,21 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!--
-      No storage permissions requested. All file access goes through the
-      Storage Access Framework (SAF) via ACTION_OPEN_DOCUMENT / ACTION_CREATE_DOCUMENT,
-      per docs/REQUIREMENTS.md §1.1 — no raw file paths, no broad storage permission.
-    -->
-
-    <!-- Needed by AdMob (banner fetch) and Play Billing (purchase flow), §7. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Requested only when the user taps "Take Photo" on Image(s) -> PDF — a normal,
-         user-initiated runtime permission, not a broad grant. The photo itself is captured
-         straight into this app's own cache (via the FileProvider below) and immediately fed
-         into the same content:// Uri pipeline every gallery-picked image already goes
-         through — no separate code path, no extra storage access. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
@@ -30,12 +18,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TrenDoc">
 
-        <!--
-          Injected per build type from app/build.gradle.kts: debug always gets Google's
-          published TEST App ID, release gets the real one out of admob.properties (which is
-          gitignored — see admob.properties.example). A release build that can't find the real
-          id fails the build rather than silently shipping a test id.
-        -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${admobAppId}" />
@@ -50,23 +32,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Lets TrenDoc appear in the system "Open with" chooser for any PDF —
-                 tapping a PDF in Files, Downloads, an email attachment, etc. can open
-                 straight into View PDF. android:launchMode="singleTask" above means a
-                 PDF opened while the app is already running reuses the same instance
-                 (via onNewIntent) instead of stacking a second one. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <!-- No BROWSABLE: this filter has no scheme, so it served no web-link purpose
-                     and only widened who could hand the app a Uri. -->
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
 
-        <!-- Hands the system camera app a writable content:// Uri for a captured photo,
-             without granting it (or anything else) broader file access — scoped to exactly
-             this one temp file, per the same SAF-first spirit as §1.1. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="com.trendoc.pdflite.fileprovider"

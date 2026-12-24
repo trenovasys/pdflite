@@ -10,12 +10,6 @@ import kotlinx.coroutines.flow.map
 
 private val Context.appearanceDataStore by preferencesDataStore(name = "appearance_preferences")
 
-/**
- * Persists the user's Appearance choices (accent color, background style, Home layout,
- * light/dark/system) via Jetpack DataStore and exposes them as a [Flow]. [TrenDocTheme] and
- * [HomeScreen] both collect this flow, so changing any value here re-renders the running app
- * immediately — the same mechanism Compose already uses for system dark-mode changes.
- */
 class AppearanceRepository(private val context: Context) {
 
     private object Keys {

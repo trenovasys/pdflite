@@ -10,13 +10,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 
-/**
- * The "crystal" background from the design system's Background section: a soft blurred
- * gradient (not hard-edged facets — those read as low-poly wallpaper and got busy behind
- * text) plus one diagonal sheen line standing in for light catching a glass edge.
- *
- * [BackgroundStyle.PLAIN] draws nothing — the screen's own flat background shows through.
- */
 @Composable
 fun CrystalSurface(
     style: BackgroundStyle,
@@ -55,18 +48,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCrystal(
         Color(0xFF666B78).copy(alpha = 0.14f)
     }
     val sheenAlpha = if (style == BackgroundStyle.CRYSTAL_INK) 0.14f else 0.42f
-    // Highlight/accent radii are capped by the *shorter* side (typically width, on a phone):
-    // a phone screen is much taller than it is wide, so a radius sized off width alone (as a
-    // large multiple) still reads as "localized" horizontally but washes out everything near
-    // the top third vertically — exactly where content (an app bar, the first row of tiles)
-    // actually lives. Keeping these below ~0.7x the short side keeps them a corner highlight
-    // rather than a wash.
     val shortSide = minOf(width, height)
 
-    // Base diagonal gradient — the calm ground everything else sits on.
     drawRect(brush = Brush.linearGradient(colors = ink))
 
-    // Soft highlight, top-left, where an app bar's title/actions typically sit.
     drawRect(
         brush = Brush.radialGradient(
             colors = listOf(paperHighlight, Color.Transparent),
@@ -74,7 +59,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCrystal(
             radius = shortSide * 0.7f
         )
     )
-    // A hint of the accent, top-right.
     drawRect(
         brush = Brush.radialGradient(
             colors = listOf(accentWash, Color.Transparent),
@@ -82,7 +66,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCrystal(
             radius = shortSide * 0.55f
         )
     )
-    // Deeper wash pooling toward the bottom.
     drawRect(
         brush = Brush.radialGradient(
             colors = listOf(baseWash, Color.Transparent),
@@ -91,7 +74,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCrystal(
         )
     )
 
-    // One diagonal sheen line, echoing light catching a cut edge.
     rotate(degrees = -24f, pivot = Offset(width * 0.5f, height * 0.5f)) {
         drawRect(
             brush = Brush.linearGradient(

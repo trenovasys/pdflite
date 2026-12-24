@@ -27,12 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trendoc.pdflite.billing.DonationTier
 
-/**
- * "Support TrenDoc" — a purely optional donation section with three fixed Play Billing tiers
- * (Play doesn't support an arbitrary/open amount on a single product), embedded at the bottom
- * of the Remove Ads screen rather than as its own destination — goodwill sitting alongside the
- * other two ways of dealing with the banner, not a purchase that changes anything the app does.
- */
 @Composable
 fun DonationSection(viewModel: DonationViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsState()

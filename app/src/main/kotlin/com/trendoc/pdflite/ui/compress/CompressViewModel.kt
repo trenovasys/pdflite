@@ -50,17 +50,8 @@ data class CompressUiState(
     val canCompress: Boolean get() = fileName != null && !isCompressing
 }
 
-/** One embedded image's real pixel dimensions and its actual encoded byte length in the
- * source PDF, used to project a per-preset size estimate below — never a fabricated
- * percentage, since it is derived from the document's own images. */
 private data class ImageProfile(val width: Int, val height: Int, val encodedBytes: Long)
 
-/**
- * Compress PDF, per docs/REQUIREMENTS.md §5: re-encode embedded images at a chosen quality/
- * downsample level via PdfBox-Android. Never fabricates a reduction — if the source has no
- * compressible images (e.g. text-only), the result is honestly reported even if the size
- * barely changes.
- */
 class CompressViewModel @JvmOverloads constructor(
     application: Application,
     private val recentsRepository: RecentsRepository = application.appContainer.recents
@@ -109,10 +100,6 @@ class CompressViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Reads each embedded image's real pixel dimensions and actual encoded byte length
-     * (its raw, still-filtered stream — no decoding needed just to measure it), so the
-     * per-preset estimate below is grounded in this document's own images rather than a
-     * generic guess. */
     private fun profileImages(uri: Uri): List<ImageProfile> {
         val context = getApplication<Application>()
         return try {
@@ -139,9 +126,6 @@ class CompressViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Real, non-fabricated projection: this document's own non-image bytes stay fixed, and
-     * each embedded image is re-priced at the preset's downscale/quality using an empirical
-     * JPEG bytes-per-pixel curve — not a made-up flat percentage. */
     private fun estimateSize(level: CompressionLevel, originalSizeBytes: Long): Long {
         if (imageProfiles.isEmpty()) return originalSizeBytes
         val bytesPerPixel = 0.15 + 0.45 * level.jpegQuality
@@ -201,12 +185,6 @@ class CompressViewModel @JvmOverloads constructor(
                 PDDocument.load(input).use { document ->
                     document.pages.forEach { page ->
                         val resources = page.resources ?: return@forEach
-                        // PDResources has no public "replace at this name" API (only add()`,
-                        // which allocates a *new* name — useless here, since the page's content
-                        // stream already references the old name). The XObject sub-dictionary
-                        // is reachable from the resources COS dictionary, so replace the entry
-                        // there directly; the name stays the same, so every "/Im1 Do" operator
-                        // in the content stream keeps working unchanged.
                         val xObjectDict = resources.cosObject
                             .getDictionaryObject(COSName.XOBJECT) as? COSDictionary
                             ?: return@forEach
@@ -230,9 +208,6 @@ class CompressViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Re-encodes one embedded image at the chosen quality/downscale. Returns null (leave the
-     * original in place) if re-encoding fails for this particular image, rather than failing
-     * the whole compress — one odd image shouldn't sink an otherwise-fine document. */
     private fun recompressImage(
         document: PDDocument,
         original: PDImageXObject,

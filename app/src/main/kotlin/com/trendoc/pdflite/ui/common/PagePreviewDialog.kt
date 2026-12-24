@@ -48,11 +48,6 @@ import com.trendoc.pdflite.util.renderPageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * Full-screen, zoomable look at one page, for screens whose own page views are thumbnails
- * (Split's page grid, Merge's file list). Pinch or use +/- to zoom, drag to pan in any
- * direction, arrows to change page; zoomed regions are re-rendered sharp by [SharpZoomLayer].
- */
 @Composable
 fun PagePreviewDialog(uri: Uri, initialPageIndex: Int, pageCount: Int, onDismiss: () -> Unit) {
     val context = LocalContext.current.applicationContext
@@ -78,7 +73,6 @@ fun PagePreviewDialog(uri: Uri, initialPageIndex: Int, pageCount: Int, onDismiss
                 }
             }
 
-            // Fresh zoom per page, matching View PDF.
             val zoomState = remember(pageIndex) { ZoomPanState(minScale = 1f, maxScale = 6f) }
             var page by remember(pageIndex) { mutableStateOf<Pair<Bitmap, Float>?>(null) }
 
@@ -99,8 +93,6 @@ fun PagePreviewDialog(uri: Uri, initialPageIndex: Int, pageCount: Int, onDismiss
                     CircularProgressIndicator(modifier = Modifier.size(32.dp))
                 } else {
                     val (bitmap, pageWidthPt) = current
-                    // The zoom viewport is the fitted page itself, which is what
-                    // SharpZoomLayer assumes, and keeps pan bounds on the page.
                     val widthDp = with(density) { bitmap.width.toDp() }
                     val heightDp = with(density) { bitmap.height.toDp() }
                     ZoomPanBox(state = zoomState, modifier = Modifier.size(widthDp, heightDp)) {
@@ -136,7 +128,6 @@ fun PagePreviewDialog(uri: Uri, initialPageIndex: Int, pageCount: Int, onDismiss
     }
 }
 
-/** The page fitted inside the box with its aspect kept; returns the bitmap and page width in points. */
 private fun renderFitted(
     context: android.content.Context,
     uri: Uri,

@@ -29,7 +29,7 @@ class RecentsCodecTest {
         assertTrue(RecentsCodec.decode(null).isEmpty())
         assertTrue(RecentsCodec.decode("").isEmpty())
         assertTrue(RecentsCodec.decode("not json").isEmpty())
-        assertTrue(RecentsCodec.decode("[{\"uri\":\"x\"}]").isEmpty()) // required fields missing
+        assertTrue(RecentsCodec.decode("[{\"uri\":\"x\"}]").isEmpty())
     }
 
     @Test fun `entries written before sourceLabel existed decode with an empty label`() {

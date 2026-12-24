@@ -18,9 +18,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** The three one-time donation products — must be created in Play Console's Monetization >
- * Products > In-app products with these exact IDs before purchases can succeed on a real
- * listing, same as [REMOVE_ADS_PRODUCT_ID]. */
 val DONATION_PRODUCT_IDS = listOf("donate_small", "donate_medium", "donate_large")
 
 private fun tierLabel(context: Context, productId: String) = when (productId) {
@@ -34,7 +31,6 @@ data class DonationTier(val productId: String, val label: String, val priceText:
 
 data class DonationUiState(
     val isConnecting: Boolean = true,
-    /** Filled by [DonationRepository] with localised tier names before prices arrive. */
     val tiers: List<DonationTier> = emptyList(),
     val purchasingProductId: String? = null,
     val thankYouVisible: Boolean = false,
@@ -42,14 +38,6 @@ data class DonationUiState(
     val errorMessage: String? = null
 )
 
-/**
- * Wraps Play Billing for the three donation tiers — kept separate from [BillingRepository]'s
- * "Remove Ads" product because, although both are consumables, only Remove Ads grants
- * anything (a 24-hour ad-free window). A donation is consumed immediately after purchase so
- * the same tier can be bought again later, and grants nothing. Nothing in the app checks or is gated by whether a donation
- * was ever made — this exists purely as an optional way to support development, per the
- * app's own "nothing is paywalled" positioning.
- */
 class DonationRepository(context: Context) {
     private val appContext = context.applicationContext
 
@@ -92,8 +80,6 @@ class DonationRepository(context: Context) {
             }
 
             override fun onBillingServiceDisconnected() {
-                // Same as BillingRepository: the library retries internally, so only a
-                // user-triggered donate() against a disconnected client reports an error.
             }
         })
     }
@@ -107,10 +93,6 @@ class DonationRepository(context: Context) {
         }
         val params = QueryProductDetailsParams.newBuilder().setProductList(products).build()
 
-        // Play Billing 8 changed this callback's second argument from a plain
-        // List<ProductDetails> to a QueryProductDetailsResult — see the same note in
-        // BillingRepository. A tier Play can't price simply keeps a null priceText, which
-        // the UI already renders as an unavailable tier.
         billingClient.queryProductDetailsAsync(params) { result, queryResult ->
             val detailsList = queryResult.productDetailsList
             if (result.responseCode == BillingClient.BillingResponseCode.OK && detailsList.isNotEmpty()) {

@@ -47,13 +47,6 @@ import com.trendoc.pdflite.ui.split.SplitScreen
 import com.trendoc.pdflite.ui.stamp.StampTextScreen
 import com.trendoc.pdflite.ui.view.ViewPdfScreen
 
-/**
- * Single NavHost for the whole app. Per docs/REQUIREMENTS.md §1.3, navigation stays
- * flat: Home -> Tool Screen -> Result Screen, no deep nesting. Each build step (3-7)
- * adds its own tool route here rather than introducing nested graphs. Appearance is
- * reached from Home's top bar rather than a tool card, but follows the same flat rule —
- * one tap there, one tap back.
- */
 object Routes {
     const val HOME = "home"
     const val PICKER_DEMO = "picker"
@@ -76,27 +69,18 @@ object Routes {
 fun TrenDocNavHost() {
     val context = LocalContext.current
     val onboardingRepository = context.appContainer.onboarding
-    // null = "still loading from DataStore" — the NavHost's startDestination must be known
-    // before its first composition, so nothing renders (a beat shorter than the fastest
-    // human blink) until we know whether onboarding has already been completed.
     val hasCompletedOnboarding by onboardingRepository.hasCompletedOnboarding.collectAsState(initial = null)
     val completed = hasCompletedOnboarding ?: return
 
     val navController = rememberNavController()
     val pendingUri by PendingPdfIntent.uri.collectAsState()
 
-    // Opened via the system "Open with" chooser for a PDF (see PendingPdfIntent) — jump
-    // straight to View PDF instead of leaving the user on Home to find it themselves.
     LaunchedEffect(pendingUri) {
         if (pendingUri != null) {
             navController.navigate(Routes.VIEW_PDF)
         }
     }
 
-    // The banner lives here, below the NavHost on every single screen (not just Home) — one
-    // shared instance instead of every screen composing its own, and it never eats into a
-    // screen's own layout since it's a sibling below the NavHost's allotted space, not inside
-    // it. Hidden entirely (not just invisible) whenever an ad-free window is active.
     val entitlementRepository = context.appContainer.entitlements
     val isAdFree by entitlementRepository.isAdFree.collectAsState(initial = false)
 
@@ -138,17 +122,12 @@ fun TrenDocNavHost() {
             composable(Routes.SPLIT) {
                 SplitScreen(
                     initialUri = PendingSplitUri.consume(),
-                    // A plain pop (rather than popBackStack(HOME, ...)) so back returns to
-                    // wherever this screen was actually reached from — Home normally, but
-                    // View PDF when arrived via its "Extract Page" quick-action bridge.
                     onDone = { navController.popBackStack() }
                 )
             }
             composable(Routes.COMPRESS) {
                 CompressScreen(
                     initialUri = PendingCompressUri.consume(),
-                    // Same reasoning as Split above — View PDF's "Compress" bridge is a
-                    // second entry point into this screen besides Home.
                     onDone = { navController.popBackStack() }
                 )
             }
@@ -193,8 +172,6 @@ fun TrenDocNavHost() {
             composable(Routes.FILL_FORMS) {
                 FillFormsScreen(
                     initialUri = PendingFillFormsUri.consume(),
-                    // Same reasoning as Split/Compress above — View PDF's "Fill Forms"
-                    // bridge is a second entry point into this screen besides Home.
                     onAddText = { uri ->
                         PendingAddTextUri.uri.value = uri
                         navController.navigate(Routes.ADD_TEXT)
@@ -231,9 +208,6 @@ fun TrenDocNavHost() {
     }
 }
 
-/** The four persistent bottom-nav tabs, matching the design reference's bar shown on
- * every screen (tool screens included), not just Home. "Tools" stays highlighted for
- * any tool route (Merge/Split/etc.), not only Home itself. */
 @Composable
 private fun BottomNavBar(currentRoute: String?, onTabSelected: (String) -> Unit) {
     val toolRoutes = setOf(

@@ -13,17 +13,9 @@ import com.google.android.gms.ads.AdView
 import com.trendoc.pdflite.BuildConfig
 import com.trendoc.pdflite.billing.AdConsent
 
-/**
- * The single AdMob banner, shown under every screen by TrenDocNavHost. The caller is
- * responsible for not composing this at all once the "Remove Ads" purchase is active — per
- * §7's own wording, the banner view must be "removed entirely (not just hidden)" and ad SDK
- * init skipped, which a `visible = false` flag on an otherwise-composed AdView wouldn't satisfy.
- */
 @Composable
 fun AdBanner(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    // No consent yet (or refused where it is required) means no ad request at all — not an
-    // empty banner slot, so the layout does not reserve space for an ad that cannot load.
     val canRequestAds by AdConsent.canRequestAds.collectAsState()
     if (!canRequestAds || !AdConsent.ensureAdsInitialized(context)) return
     AndroidView(
@@ -31,13 +23,11 @@ fun AdBanner(modifier: Modifier = Modifier) {
         factory = {
             AdView(context).apply {
                 setAdSize(AdSize.BANNER)
-                // Per build type — Google's test unit in debug, the real one in release.
-                // See app/build.gradle.kts and admob.properties.example.
                 adUnitId = BuildConfig.BANNER_AD_UNIT_ID
                 loadAd(AdRequest.Builder().build())
             }
         },
-        update = { /* no dynamic props to sync — the ad unit and size are fixed for v1 */ },
+        update = {},
         onRelease = { adView -> adView.destroy() }
     )
 }

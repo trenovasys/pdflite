@@ -16,9 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Backs the "Remove Ads" screen. Owns both the [BillingRepository] (the paid path) and the
- * [RewardedAdRepository] (the free path) for exactly this screen's lifetime — opened in
- * [init], closed in [onCleared]. */
 class BillingViewModel @JvmOverloads constructor(
     application: Application,
     private val entitlementRepository: EntitlementRepository = application.appContainer.entitlements
@@ -47,8 +44,6 @@ class BillingViewModel @JvmOverloads constructor(
 
     init {
         billingRepository.start()
-        // Consent may arrive after this screen opens (first launch, EEA/UK), so load
-        // whenever it becomes available rather than only once up front.
         viewModelScope.launch {
             AdConsent.canRequestAds.collect { allowed -> if (allowed) rewardedAdRepository.load() }
         }

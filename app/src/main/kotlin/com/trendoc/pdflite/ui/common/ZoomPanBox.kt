@@ -21,10 +21,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import kotlin.math.abs
 
-/**
- * Zoom and pan state for one [ZoomPanBox]. Hoisted so a screen can drive it itself —
- * Add Text focuses a tapped point, and any screen can offer a "fit" control.
- */
 class ZoomPanState(
     val minScale: Float = 1f,
     val maxScale: Float = 6f
@@ -41,21 +37,12 @@ class ZoomPanState(
         offset = Offset.Zero
     }
 
-    /** Zooms about the viewport centre by [factor], for zoom buttons. The offset scales with
-     * it so whatever is in the middle of the screen stays there. */
     fun zoomBy(factor: Float) {
         val newScale = (scale * factor).coerceIn(minScale, maxScale)
         offset = if (newScale <= minScale) Offset.Zero else offset * (newScale / scale)
         scale = newScale
     }
 
-    /**
-     * Scales to [targetScale] and shifts so the content point ([xPx], [yPx]) — measured in
-     * the content's own unscaled pixels — ends up in the middle of the viewport.
-     *
-     * The transform pivots about the centre, so a point p maps to c + (p - c) * s + offset;
-     * solving that for "p lands on c" gives the offset below.
-     */
     fun focusOn(xPx: Float, yPx: Float, viewportWidthPx: Float, viewportHeightPx: Float, targetScale: Float) {
         val s = targetScale.coerceIn(minScale, maxScale)
         val cx = viewportWidthPx / 2f
@@ -67,11 +54,6 @@ class ZoomPanState(
         )
     }
 
-    /**
-     * Inverse of the render transform: which content pixel is visually under [position],
-     * a point measured in the viewport. The layer scales about the centre, so a content
-     * point p is drawn at c + (p - c) * s + offset; this solves that for p.
-     */
     fun viewportToContent(position: Offset, viewportWidthPx: Float, viewportHeightPx: Float): Offset {
         val cx = viewportWidthPx / 2f
         val cy = viewportHeightPx / 2f
@@ -87,8 +69,6 @@ class ZoomPanState(
         viewportWidthPx: Float,
         viewportHeightPx: Float
     ): Offset {
-        // How far the scaled content extends past each edge, halved because the transform
-        // pivots about the centre. Zero at 1x, which pins the content in place.
         val boundX = (viewportWidthPx * (s - 1f) / 2f).coerceAtLeast(0f)
         val boundY = (viewportHeightPx * (s - 1f) / 2f).coerceAtLeast(0f)
         return Offset(
@@ -102,33 +82,10 @@ class ZoomPanState(
 fun rememberZoomPanState(minScale: Float = 1f, maxScale: Float = 6f): ZoomPanState =
     remember(minScale, maxScale) { ZoomPanState(minScale, maxScale) }
 
-/**
- * Wraps content in a pinch-to-zoom, drag-to-pan viewport.
- *
- * Gesture split, matching View PDF's page list so the whole app behaves the same way:
- * - **two fingers** always pinch to zoom and drag to pan;
- * - **one finger while zoomed in** pans, because once magnified, reaching what is now off
- *   to the side is the point of dragging;
- * - **one finger at 1x** is left entirely alone — not consumed — so the content's own taps
- *   still land and any enclosing list can still scroll.
- *
- * Content keeps its own untransformed coordinate space: a child's `detectTapGestures` still
- * reports positions as if nothing were scaled, so callers converting taps to PDF points need
- * no zoom-aware arithmetic.
- */
 @Composable
 fun ZoomPanBox(
     state: ZoomPanState,
     modifier: Modifier = Modifier,
-    /**
-     * Tap handler receiving the position in the **content's own unscaled pixels**.
-     *
-     * Detected on the untransformed outer box and converted here, rather than by a detector
-     * placed inside the scaled layer: relying on the framework to hand back an
-     * already-inverted position put taps on the wrong part of the page once zoomed. Doing the
-     * inverse explicitly makes the mapping the same at every zoom level. A tap a child
-     * consumes (a text field placing its cursor) never reaches this.
-     */
     onTap: ((Offset) -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -139,10 +96,6 @@ fun ZoomPanBox(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // One gesture loop handles tap, pinch and pan together. Split across two
-                // pointerInput modifiers they fought each other: the tap detector consumed
-                // the down, the pan handler then saw an already-consumed down, and the tap
-                // never completed — so once zoomed, tapping the page created nothing.
                 .pointerInput(viewportWidthPx, viewportHeightPx) {
                     val slop = viewConfiguration.touchSlop
                     awaitEachGesture {
@@ -171,7 +124,6 @@ fun ZoomPanBox(
                                 val pan = event.calculatePan()
                                 if (!transforming) {
                                     travelled += pan.getDistance()
-                                    // Only past the slop is this a pan rather than a tap.
                                     if (travelled > slop) transforming = true
                                 }
                                 if (transforming) {
@@ -181,10 +133,6 @@ fun ZoomPanBox(
                                         state.scale, viewportWidthPx, viewportHeightPx
                                     )
                                     state.offset = after
-                                    // At the page's top or bottom edge a mostly-vertical drag
-                                    // can't move the page any further — leave it unconsumed so
-                                    // an enclosing list scrolls to the next page instead of the
-                                    // gesture dying here and forcing a zoom-out first.
                                     val blockedVertically = abs(pan.y) > abs(pan.x) &&
                                         abs(after.y - before.y) < 0.5f
                                     if (!blockedVertically) {

@@ -91,13 +91,6 @@ import com.trendoc.pdflite.ui.common.ResultScreen
 import com.trendoc.pdflite.util.RuledLineFinder
 import com.trendoc.pdflite.util.SafFileUtils
 
-/**
- * "Add Text" — types onto any PDF, including a flat scan with no form fields.
- *
- * Tap a page to drop a text box at that spot, type into it, drag it to fine-tune, and save.
- * The text is written into the page's own content stream, so the result looks the same in
- * every viewer rather than depending on annotation support.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StampTextScreen(
@@ -107,9 +100,6 @@ fun StampTextScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val zoomRender by viewModel.zoomRender.collectAsState()
-    // Which page is magnified, and the point on it the magnifier is centred on. Null = every
-    // page shown whole. Typing on a form line is near-impossible at fit-to-width on a phone,
-    // so tapping a spot zooms straight into it.
     var zoomFocus by remember { mutableStateOf<ZoomFocus?>(null) }
 
     val pickFileLauncher = rememberLauncherForActivityResult(
@@ -266,9 +256,6 @@ private fun SelectedStampBar(
     onDelete: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Dragging is fine for getting close, but a fingertip covers several points of page
-        // at fit-to-width and hides the very line the text is being aligned to. These move
-        // it a fixed, predictable step with nothing under the finger.
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -279,7 +266,6 @@ private fun SelectedStampBar(
             IconButton(onClick = { onNudge(-NUDGE_STEP_PT, 0f) }) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.stamp_text_move_left))
             }
-            // Positive y is up the page, matching PDF's bottom-left origin.
             IconButton(onClick = { onNudge(0f, NUDGE_STEP_PT) }) {
                 Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.common_move_up))
             }
@@ -315,15 +301,6 @@ private fun SelectedStampBar(
     }
 }
 
-/**
- * One page plus its text boxes.
- *
- * The page is measured against the width actually available rather than its bitmap's pixel
- * width, and that scale is folded into every points-to-pixels conversion — so a tap, a drag
- * and the saved coordinate all refer to the same spot on the page. Sizing the container to
- * the bitmap's own width instead is what previously left Fill Forms' overlays drifting off
- * their fields.
- */
 @Composable
 private fun StampPageView(
     sourceUri: android.net.Uri?,
@@ -341,23 +318,16 @@ private fun StampPageView(
     onDrag: (String, Float, Float) -> Unit
 ) {
     val density = LocalDensity.current
-    // The magnified render once it arrives; the fit-to-width one until then, so zooming is
-    // instant and simply sharpens a moment later.
     val bitmap = zoomRender?.bitmap ?: bitmapProvider()
     val zoomState = rememberZoomPanState(maxScale = MAX_ZOOM_SCALE)
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val viewportWidthDp = maxWidth
         val viewportWidthPx = with(density) { viewportWidthDp.toPx() }
-        // Points -> pixels at fit-to-width. Stamps are positioned with this and the whole
-        // layer is then scaled, so page and text boxes magnify together and stay locked.
         val pointsToPx = viewportWidthPx / pageSize.width.coerceAtLeast(1)
         val pageHeightPx = pageSize.height * pointsToPx
         val pageHeightDp = with(density) { pageHeightPx.toDp() }
 
-        // Tapping a spot jumps the viewport to it. Done as a state change on the shared
-        // zoom/pan state rather than a second, parallel transform, so a pinch afterwards
-        // continues from wherever the tap left off instead of fighting it.
         LaunchedEffect(zoomFocus, pointsToPx, pageHeightPx) {
             val focus = zoomFocus
             if (focus == null) {
@@ -387,9 +357,6 @@ private fun StampPageView(
                             detectTapGestures { offset ->
                                 val xPt = offset.x / pointsToPx
                                 val rawYPt = pageSize.height - (offset.y / pointsToPx)
-                                // Aim for the printed rule the user was pointing at, so the
-                                // text sits on the line instead of needing nudging every
-                                // time. Falls back to the tap itself in open space.
                                 val baselineYPt = snapBaselineToRule(
                                     bitmap = bitmap,
                                     tapXContentPx = offset.x,
@@ -448,8 +415,6 @@ private fun StampPageView(
                             onSelect = { onSelect(stamp.id) },
                             onTextChange = { onTextChange(stamp.id, it) },
                             onDrag = { dxPx, dyPx ->
-                                // Divide out the zoom too: a finger moving 30px across a 3x
-                                // view has moved only 10px of page.
                                 onDrag(
                                     stamp.id,
                                     dxPx / pointsToPx / zoomState.scale,
@@ -477,15 +442,9 @@ private fun StampEditor(
 ) {
     val density = LocalDensity.current
     val editorDescription = stringResource(R.string.add_text_editor_description, stamp.pageIndex + 1)
-    // The on-screen glyph size has to track the PDF point size, or what the user positions
-    // is not what gets written.
     val fontSizeSp = with(density) { (stamp.fontSizePt * pointsToPx).toSp() }
     val accent = MaterialTheme.colorScheme.primary
 
-    // BasicTextField fills the width it is offered, so an empty box silently claimed the
-    // rest of the page and swallowed taps meant for the line below it — tapping a clear
-    // spot then created nothing. Sizing to roughly the text's own width keeps the touch
-    // target where the text actually is. Helvetica averages about half an em per character.
     val charCount = stamp.text.length.coerceAtLeast(MIN_FIELD_CHARS)
     val fieldWidthDp = with(density) {
         (charCount * stamp.fontSizePt * 0.55f * pointsToPx).toDp()
@@ -499,12 +458,7 @@ private fun StampEditor(
     }
 
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        // Dragging the text itself would fight the text field's own cursor placement, so
-        // moving is done from a dedicated grip that appears once the box is selected.
         if (selected) {
-            // The handle sits inside the zoom layer, so it would be drawn 3x larger at 3x
-            // zoom and cover the very line being aimed at. Dividing by the zoom keeps it a
-            // constant size on screen whatever the magnification.
             val handleSize = DRAG_HANDLE_SIZE / zoomScale.coerceAtLeast(0.1f)
             Box(
                 modifier = Modifier
@@ -553,39 +507,20 @@ private fun StampEditor(
 }
 
 
-/** The page and point the magnifier is centred on. */
 data class ZoomFocus(val pageIndex: Int, val xPt: Float, val yPt: Float)
 
-/** How far a tap magnifies. 3x turns a form's ruled line from roughly two pixels tall into
- * something a fingertip can actually be positioned against. */
 private const val TAP_ZOOM_SCALE = 3f
 
-/** Ceiling for pinch-zoom on a page. */
 private const val MAX_ZOOM_SCALE = 6f
 
-/** Long edge to re-render a zoomed page at, so magnification adds detail rather than blur. */
 const val ZOOM_RENDER_TARGET_PX = 2400
 
-/** How far one arrow tap moves the text, in PDF points. Two points is under a millimetre —
- * fine enough to settle onto a ruled line, coarse enough that crossing a field takes taps
- * rather than dozens. */
 private const val NUDGE_STEP_PT = 2f
 
-/** Minimum width of a text box, in characters — an empty one still has to be tappable. */
 private const val MIN_FIELD_CHARS = 6
 
-/** Size of the grip shown beside a selected text box for dragging it by hand. */
 private val DRAG_HANDLE_SIZE = 28.dp
 
-/**
- * Resolves where a tap's text baseline should sit, snapping onto a printed rule when the tap
- * was near one.
- *
- * Works in the rendered bitmap's own pixels, which may be the magnified render or the
- * fit-to-width one, so the tap is scaled into that space first. Returns null when the page
- * has not rendered yet or the tap was not close to a rule, leaving the caller to place the
- * text exactly where it was tapped.
- */
 private fun snapBaselineToRule(
     bitmap: android.graphics.Bitmap?,
     tapXContentPx: Float,
@@ -603,28 +538,17 @@ private fun snapBaselineToRule(
         bitmap = bitmap,
         xPx = tapXContentPx * contentToBitmap,
         yPx = tapYContentPx * contentToBitmap,
-        // Only snap to a rule the tap was plausibly aimed at; beyond this the user meant
-        // the blank space they touched.
-        // Asymmetric: a rule well below the finger is still probably the target, while one
-        // above it is more likely a box border or the previous row's line.
         searchAbovePx = (SNAP_SEARCH_ABOVE_PT * pointsToBitmapPx).toInt().coerceAtLeast(1),
         searchBelowPx = (SNAP_SEARCH_BELOW_PT * pointsToBitmapPx).toInt().coerceAtLeast(2),
         sampleHalfWidthPx = (SNAP_SAMPLE_HALF_WIDTH_PT * pointsToBitmapPx).toInt().coerceAtLeast(4)
     ) ?: return null
 
-    // Bitmap y grows downward from the page top; PDF y grows upward from the bottom.
     val lineTopPt = pageHeightPt - (lineTopBitmapPx / pointsToBitmapPx)
-    // Sit the baseline just above the rule rather than exactly on it, so descenders clear it.
     return lineTopPt + DEFAULT_FONT_SIZE_PT * BASELINE_LIFT_FRACTION
 }
 
-/** How far above the tap to look for a rule. Kept short — a rule above the finger is more
- * often a box border than the line being filled in. */
 private const val SNAP_SEARCH_ABOVE_PT = 3f
 
-/** How far below the tap to look. Generous, since the line being written on sits under the
- * text and therefore under the finger. */
 private const val SNAP_SEARCH_BELOW_PT = 11f
 
-/** How wide a span either side of the tap must be dark for a row to count as a rule. */
 private const val SNAP_SAMPLE_HALF_WIDTH_PT = 28f
