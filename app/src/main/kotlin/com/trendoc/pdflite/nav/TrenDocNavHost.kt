@@ -3,7 +3,14 @@ package com.trendoc.pdflite.nav
 import com.trendoc.pdflite.R
 import androidx.compose.ui.res.stringResource
 import com.trendoc.pdflite.di.appContainer
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
@@ -84,7 +91,23 @@ fun TrenDocNavHost() {
     val entitlementRepository = context.appContainer.entitlements
     val isAdFree by entitlementRepository.isAdFree.collectAsState(initial = false)
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentBackStackEntry?.destination?.route
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val showNavigation = currentRoute != Routes.ONBOARDING
+    val onTabSelected: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    Row(modifier = Modifier.fillMaxSize()) {
+        if (isLandscape && showNavigation) {
+            SideNavRail(currentRoute = currentRoute, onTabSelected = onTabSelected)
+        }
+        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
         NavHost(
             navController = navController,
             startDestination = if (completed) Routes.HOME else Routes.ONBOARDING,
@@ -187,22 +210,45 @@ fun TrenDocNavHost() {
             }
         }
 
-        val currentBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentRoute = currentBackStackEntry?.destination?.route
-
-        if (currentRoute != Routes.ONBOARDING) {
+        if (showNavigation) {
             if (!isAdFree) {
                 AdBanner()
             }
-            BottomNavBar(
-                currentRoute = currentRoute,
-                onTabSelected = { route ->
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
+            if (!isLandscape) {
+                BottomNavBar(currentRoute = currentRoute, onTabSelected = onTabSelected)
+            }
+        }
+        }
+    }
+}
+
+private val toolRoutes = setOf(
+    Routes.HOME, Routes.MERGE, Routes.SPLIT, Routes.COMPRESS,
+    Routes.IMAGE_TO_PDF, Routes.PDF_TO_IMAGE, Routes.VIEW_PDF, Routes.FILL_FORMS,
+    Routes.ADD_TEXT
+)
+
+private data class NavTab(val route: String, val icon: ImageVector, val labelRes: Int)
+
+private val navTabs = listOf(
+    NavTab(Routes.FILES, Icons.Filled.Folder, R.string.common_files),
+    NavTab(Routes.HOME, Icons.Outlined.Description, R.string.tren_doc_nav_tools),
+    NavTab(Routes.RECENTS, Icons.Filled.History, R.string.common_recents),
+    NavTab(Routes.APPEARANCE, Icons.Filled.Settings, R.string.tren_doc_nav_settings)
+)
+
+private fun NavTab.isSelected(currentRoute: String?): Boolean =
+    if (route == Routes.HOME) currentRoute in toolRoutes else currentRoute == route
+
+@Composable
+private fun SideNavRail(currentRoute: String?, onTabSelected: (String) -> Unit) {
+    NavigationRail {
+        navTabs.forEach { tab ->
+            NavigationRailItem(
+                selected = tab.isSelected(currentRoute),
+                onClick = { onTabSelected(tab.route) },
+                icon = { Icon(tab.icon, contentDescription = null) },
+                label = { Text(stringResource(tab.labelRes)) }
             )
         }
     }
@@ -210,35 +256,14 @@ fun TrenDocNavHost() {
 
 @Composable
 private fun BottomNavBar(currentRoute: String?, onTabSelected: (String) -> Unit) {
-    val toolRoutes = setOf(
-        Routes.HOME, Routes.MERGE, Routes.SPLIT, Routes.COMPRESS,
-        Routes.IMAGE_TO_PDF, Routes.PDF_TO_IMAGE, Routes.VIEW_PDF, Routes.FILL_FORMS,
-        Routes.ADD_TEXT
-    )
-    NavigationBar {
-        NavigationBarItem(
-            selected = currentRoute == Routes.FILES,
-            onClick = { onTabSelected(Routes.FILES) },
-            icon = { Icon(Icons.Filled.Folder, contentDescription = null) },
-            label = { Text(stringResource(R.string.common_files)) }
-        )
-        NavigationBarItem(
-            selected = currentRoute in toolRoutes,
-            onClick = { onTabSelected(Routes.HOME) },
-            icon = { Icon(Icons.Outlined.Description, contentDescription = null) },
-            label = { Text(stringResource(R.string.tren_doc_nav_tools)) }
-        )
-        NavigationBarItem(
-            selected = currentRoute == Routes.RECENTS,
-            onClick = { onTabSelected(Routes.RECENTS) },
-            icon = { Icon(Icons.Filled.History, contentDescription = null) },
-            label = { Text(stringResource(R.string.common_recents)) }
-        )
-        NavigationBarItem(
-            selected = currentRoute == Routes.APPEARANCE,
-            onClick = { onTabSelected(Routes.APPEARANCE) },
-            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-            label = { Text(stringResource(R.string.tren_doc_nav_settings)) }
-        )
+   NavigationBar {
+        navTabs.forEach { tab ->
+            NavigationBarItem(
+                selected = tab.isSelected(currentRoute),
+                onClick = { onTabSelected(tab.route) },
+                icon = { Icon(tab.icon, contentDescription = null) },
+                label = { Text(stringResource(tab.labelRes)) }
+            )
+        }
     }
 }

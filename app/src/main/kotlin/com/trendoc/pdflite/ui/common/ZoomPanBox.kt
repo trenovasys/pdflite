@@ -2,6 +2,7 @@ package com.trendoc.pdflite.ui.common
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
@@ -16,10 +17,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import kotlin.math.abs
+
+fun zoomedOffset(
+    offset: Offset,
+    pan: Offset,
+    focusFromCenter: Offset,
+    oldScale: Float,
+    newScale: Float
+): Offset {
+    if (!focusFromCenter.isSpecified) return offset + pan
+    return offset + pan + (focusFromCenter - offset) * (1f - newScale / oldScale)
+}
 
 class ZoomPanState(
     val minScale: Float = 1f,
@@ -113,9 +126,18 @@ fun ZoomPanBox(
                                 val newScale = (state.scale * event.calculateZoom())
                                     .coerceIn(state.minScale, state.maxScale)
                                 val pan = event.calculatePan()
+                                val center = Offset(viewportWidthPx / 2f, viewportHeightPx / 2f)
+                                val focus = event.calculateCentroid(useCurrent = false)
+                                val moved = zoomedOffset(
+                                    state.offset,
+                                    pan,
+                                    if (focus.isSpecified) focus - center else Offset.Unspecified,
+                                    state.scale,
+                                    newScale
+                                )
                                 state.scale = newScale
                                 state.offset = state.clampOffset(
-                                    if (newScale <= state.minScale) Offset.Zero else state.offset + pan,
+                                    if (newScale <= state.minScale) Offset.Zero else moved,
                                     newScale, viewportWidthPx, viewportHeightPx
                                 )
                                 transforming = true

@@ -7,9 +7,8 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.Role
-import android.app.Activity
 import android.content.Intent
-import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
@@ -21,6 +20,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.input.pointer.PointerEventPass
+import com.trendoc.pdflite.ui.common.zoomedOffset
+import kotlin.math.abs
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +60,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -70,7 +76,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -115,17 +120,6 @@ fun ViewPdfScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    DisposableEffect(Unit) {
-        val activity = context as? Activity
-        val previousOrientation = activity?.requestedOrientation
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
-        onDispose {
-            if (previousOrientation != null) {
-                activity.requestedOrientation = previousOrientation
-            }
-        }
-    }
-
     val pickFileLauncher = rememberLauncherForActivityResult(
         contract = SafFileUtils.openSingleDocument
     ) { uri -> viewModel.onDocumentPicked(uri) }
@@ -136,7 +130,9 @@ fun ViewPdfScreen(
         }
     }
 
-    var selectedPageIndex by remember { mutableStateOf<Int?>(null) }
+    var selectedPageIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    val lazyListState = rememberLazyListState()
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val openedPageIndex = selectedPageIndex
     if (openedPageIndex != null && uiState.pageCount > 0) {
         PageDetailScreen(
@@ -170,7 +166,9 @@ fun ViewPdfScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (uiState.pageCount > 0) {
-                EngineStatusStrip(pageCount = uiState.pageCount)
+                if (!isLandscape) {
+                    EngineStatusStrip(pageCount = uiState.pageCount)
+                }
                 uiState.sourceUri?.let { uri ->
                     QuickActionRow(
                         onExtractPage = { onExtractPage(uri) },
@@ -209,11 +207,10 @@ fun ViewPdfScreen(
             } else {
                 val listScale = remember { mutableStateOf(1f) }
                 val listOffset = remember { mutableStateOf(Offset.Zero) }
-                val lazyListState = rememberLazyListState()
 
                 val listHighResCache = remember { mutableStateMapOf<Int, Bitmap>() }
                 val listCachedResolution = remember { mutableStateMapOf<Int, Int>() }
-                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                BoxWithConstraints(modifier = Modifier.weight(1f).clipToBounds()) {
                     val density = LocalDensity.current
                     val widthPx = with(density) { maxWidth.toPx() }
                     val heightPx = with(density) { maxHeight.toPx() }
@@ -255,30 +252,53 @@ fun ViewPdfScreen(
                         state = lazyListState,
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(Unit) {
+                            .pointerInput(widthPx, heightPx) {
+                                val slop = viewConfiguration.touchSlop
                                 awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false)
+                                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    var travel = Offset.Zero
+                                    var panning: Boolean? = null
                                     do {
-                                        val event = awaitPointerEvent()
-                                        val isMultitouch = event.changes.size > 1
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
                                         val scale = listScale.value
-                                        if (isMultitouch) {
-                                            val zoomChange = event.calculateZoom()
-                                            val panChange = event.calculatePan()
-                                            val newScale = (scale * zoomChange).coerceIn(1f, 3f)
+                                        if (event.changes.count { it.pressed } > 1) {
+                                            val newScale = (scale * event.calculateZoom()).coerceIn(1f, 3f)
+                                            val focus = event.calculateCentroid(useCurrent = false)
+                                            val moved = zoomedOffset(
+                                                listOffset.value,
+                                                event.calculatePan(),
+                                                if (focus.isSpecified) focus - Offset(widthPx / 2f, heightPx / 2f) else Offset.Unspecified,
+                                                scale,
+                                                newScale
+                                            )
                                             listOffset.value = clampListOffset(
-                                                if (newScale <= 1f) Offset.Zero else listOffset.value + panChange,
+                                                if (newScale <= 1f) Offset.Zero else moved,
                                                 newScale
                                             )
                                             listScale.value = newScale
+                                            panning = true
                                             event.changes.forEach { change ->
                                                 if (change.positionChanged()) change.consume()
                                             }
                                         } else if (scale > 1f) {
-                                            val panChange = event.calculatePan()
-                                            listOffset.value = clampListOffset(listOffset.value + panChange, scale)
-                                            event.changes.forEach { change ->
-                                                if (change.positionChanged()) change.consume()
+                                            val pan = event.calculatePan()
+                                            if (panning == null) {
+                                                travel += pan
+                                                if (travel.getDistance() > slop) {
+                                                    val horizontal = abs(travel.x) > abs(travel.y)
+                                                    val atEnd = if (travel.y > 0f) {
+                                                        !lazyListState.canScrollBackward
+                                                    } else {
+                                                        !lazyListState.canScrollForward
+                                                    }
+                                                    panning = horizontal || atEnd
+                                                }
+                                            }
+                                            if (panning == true) {
+                                                listOffset.value = clampListOffset(listOffset.value + pan, scale)
+                                                event.changes.forEach { change ->
+                                                    if (change.positionChanged()) change.consume()
+                                                }
                                             }
                                         }
                                     } while (event.changes.any { it.pressed })
@@ -336,7 +356,7 @@ fun ViewPdfScreen(
                         }
                     }
                     if (listScale.value != 1f) {
-                        TextButton(
+                        FilledTonalButton(
                             onClick = { listScale.value = 1f; listOffset.value = Offset.Zero },
                             modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
                         ) {
@@ -421,14 +441,12 @@ private fun PageDetailScreen(
     loadAtResolution: suspend (index: Int, targetLongestSidePx: Int) -> Bitmap?
 ) {
     val lastIndex = pageCount - 1
-    var currentIndex by remember { mutableStateOf(initialIndex) }
-    var presentationMode by remember { mutableStateOf(false) }
-    var showPageNavigator by remember { mutableStateOf(false) }
+    var currentIndex by rememberSaveable { mutableStateOf(initialIndex) }
+    var presentationMode by rememberSaveable { mutableStateOf(false) }
+    var showPageNavigator by rememberSaveable { mutableStateOf(false) }
 
     val basePage = baseBitmapFor(currentIndex)
-    val scaleState = remember(currentIndex, basePage != null) {
-        mutableStateOf(basePage?.let { estimateDefaultZoom(it) } ?: 1f)
-    }
+    val scaleState = remember(currentIndex) { mutableStateOf(1f) }
     val offsetState = remember(currentIndex) { mutableStateOf(Offset.Zero) }
 
     val highResCache = remember { mutableStateMapOf<Int, Bitmap>() }
@@ -521,11 +539,15 @@ private fun PageDetailScreen(
             if (!presentationMode) {
                 ZoomControlPanel(
                     scale = scaleState.value,
-                    onZoomIn = { scaleState.value = (scaleState.value + 0.5f).coerceIn(1f, 5f) },
+                    onZoomIn = {
+                        val newScale = (scaleState.value + 0.5f).coerceIn(1f, 5f)
+                        offsetState.value = offsetState.value * (newScale / scaleState.value)
+                        scaleState.value = newScale
+                    },
                     onZoomOut = {
                         val newScale = (scaleState.value - 0.5f).coerceIn(1f, 5f)
+                        offsetState.value = if (newScale <= 1f) Offset.Zero else offsetState.value * (newScale / scaleState.value)
                         scaleState.value = newScale
-                        if (newScale <= 1f) offsetState.value = Offset.Zero
                     },
                     onReset = { scaleState.value = 1f; offsetState.value = Offset.Zero },
                     modifier = Modifier.align(Alignment.CenterEnd).padding(16.dp)
@@ -658,67 +680,6 @@ private fun PageNavigatorBar(
     }
 }
 
-private fun estimateDefaultZoom(bitmap: Bitmap): Float {
-    val gridWidth = 40
-    val gridHeight = 56
-    val cellW = (bitmap.width / gridWidth).coerceAtLeast(4)
-    val cellH = (bitmap.height / gridHeight).coerceAtLeast(4)
-    val samplesPerAxis = 5
-
-    fun luminanceAt(x: Int, y: Int): Int {
-        val px = x.coerceIn(0, bitmap.width - 1)
-        val py = y.coerceIn(0, bitmap.height - 1)
-        val pixel = bitmap.getPixel(px, py)
-        val r = (pixel shr 16) and 0xFF
-        val g = (pixel shr 8) and 0xFF
-        val b = pixel and 0xFF
-        return (r + g + b) / 3
-    }
-
-    var busyCells = 0
-    var totalCells = 0
-    var nearWhiteSamples = 0
-    var totalSamples = 0
-    var row = 0
-    while (row * cellH < bitmap.height) {
-        var col = 0
-        while (col * cellW < bitmap.width) {
-            val baseX = col * cellW
-            val baseY = row * cellH
-            val samples = IntArray(samplesPerAxis * samplesPerAxis)
-            var index = 0
-            for (sy in 0 until samplesPerAxis) {
-                for (sx in 0 until samplesPerAxis) {
-                    val x = baseX + sx * cellW / samplesPerAxis
-                    val y = baseY + sy * cellH / samplesPerAxis
-                    val luminance = luminanceAt(x, y)
-                    samples[index] = luminance
-                    index++
-                    if (luminance > 215) nearWhiteSamples++
-                    totalSamples++
-                }
-            }
-            val mean = samples.average()
-            val variance = samples.sumOf { (it - mean) * (it - mean) } / samples.size
-            val stdDev = kotlin.math.sqrt(variance)
-            if (stdDev > 22.0) busyCells++
-            totalCells++
-            col++
-        }
-        row++
-    }
-
-    val nearWhiteFraction = if (totalSamples > 0) nearWhiteSamples.toFloat() / totalSamples else 0f
-    if (nearWhiteFraction < 0.5f) return 1f
-
-    val density = if (totalCells > 0) busyCells.toFloat() / totalCells else 0f
-    return when {
-        density > 0.16f -> 2f
-        density > 0.08f -> 1.5f
-        else -> 1f
-    }
-}
-
 @Composable
 private fun ZoomableFullPage(
     bitmap: ImageBitmap,
@@ -734,9 +695,13 @@ private fun ZoomableFullPage(
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
 
+        val fit = minOf(widthPx / bitmap.width, heightPx / bitmap.height)
+        val pageWidthPx = bitmap.width * fit
+        val pageHeightPx = bitmap.height * fit
+
         fun clamp(o: Offset, scale: Float): Offset {
-            val bx = (widthPx * (scale - 1f) / 2f).coerceAtLeast(0f)
-            val by = (heightPx * (scale - 1f) / 2f).coerceAtLeast(0f)
+            val bx = ((pageWidthPx * scale - widthPx) / 2f).coerceAtLeast(0f)
+            val by = ((pageHeightPx * scale - heightPx) / 2f).coerceAtLeast(0f)
             return Offset(o.x.coerceIn(-bx, bx), o.y.coerceIn(-by, by))
         }
 
@@ -746,8 +711,8 @@ private fun ZoomableFullPage(
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
-    awaitEachGesture {
+                .pointerInput(scaleState, offsetState, widthPx, heightPx, pageWidthPx, pageHeightPx) {
+                    awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         var swipeAccumX = 0f
                         var zoomedSwipeAccumX = 0f
@@ -759,7 +724,15 @@ private fun ZoomableFullPage(
                             val scale = scaleState.value
                             if (isMultitouch || scale > 1f) {
                                 val newScale = (scale * zoomChange).coerceIn(1f, 5f)
-                                val rawTarget = if (newScale <= 1f) Offset.Zero else offsetState.value + panChange
+                                val focus = event.calculateCentroid(useCurrent = false)
+                                val moved = zoomedOffset(
+                                    offsetState.value,
+                                    panChange,
+                                    if (focus.isSpecified) focus - Offset(widthPx / 2f, heightPx / 2f) else Offset.Unspecified,
+                                    scale,
+                                    newScale
+                                )
+                                val rawTarget = if (newScale <= 1f) Offset.Zero else moved
                                 val clamped = clamp(rawTarget, newScale)
                                 if (!isMultitouch && newScale > 1f) {
                                     zoomedSwipeAccumX += rawTarget.x - clamped.x
@@ -788,15 +761,17 @@ private fun ZoomableFullPage(
                         }
                     }
                 }
-                .pointerInput(Unit) {
+                .pointerInput(scaleState, offsetState, widthPx, heightPx, pageWidthPx, pageHeightPx) {
                     detectTapGestures(
                         onTap = { onTap() },
-                        onDoubleTap = {
+                        onDoubleTap = { position ->
                             if (scaleState.value > 1f) {
                                 scaleState.value = 1f
                                 offsetState.value = Offset.Zero
                             } else {
-                                scaleState.value = 3f
+                                val focus = position - Offset(widthPx / 2f, heightPx / 2f)
+                                offsetState.value = clamp(zoomedOffset(Offset.Zero, Offset.Zero, focus, 1f, 2.5f), 2.5f)
+                                scaleState.value = 2.5f
                             }
                         }
                     )
