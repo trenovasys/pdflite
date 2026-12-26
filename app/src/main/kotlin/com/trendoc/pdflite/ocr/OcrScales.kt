@@ -3,6 +3,14 @@ package com.trendoc.pdflite.ocr
 private const val PREFERRED_SIDE = 2000f
 private const val MAX_SCALE = 3f
 private const val MAX_SIDE = 4000f
+private const val DETAIL_SIDE = 3200f
+private const val WORTH_REPEATING = 1.2f
+
+fun detailScale(longSide: Int): Float? {
+    val first = ocrScales(longSide).firstOrNull() ?: return null
+    val detail = (DETAIL_SIDE / longSide).coerceAtMost(MAX_SCALE)
+    return detail.takeIf { it >= first * WORTH_REPEATING }
+}
 
 fun ocrScales(longSide: Int): List<Float> {
     if (longSide <= 0) return emptyList()

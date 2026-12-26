@@ -21,17 +21,27 @@ class MlKitOcrEngine : OcrEngine {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
     override suspend fun read(page: Bitmap): PageText {
+        val longSide = maxOf(page.width, page.height)
         var result = PageText(emptyList())
-        for (scale in ocrScales(maxOf(page.width, page.height))) {
-            val scaled = if (scale == 1f) {
-                page
-            } else {
-                Bitmap.createScaledBitmap(page, (page.width * scale).roundToInt(), (page.height * scale).roundToInt(), true)
-            }
-            result = convert(recognize(scaled), scaled.width.toFloat(), scaled.height.toFloat())
+        for (scale in ocrScales(longSide)) {
+            result = readAt(page, scale)
             if (result.blocks.isNotEmpty()) break
         }
-        return result
+        val detail = detailScale(longSide) ?: return result
+        return mergeReadings(result, readAt(page, detail))
+    }
+
+    private suspend fun readAt(page: Bitmap, scale: Float): PageText {
+        val scaled = if (scale == 1f) {
+            page
+        } else {
+            Bitmap.createScaledBitmap(page, (page.width * scale).roundToInt(), (page.height * scale).roundToInt(), true)
+        }
+        try {
+            return convert(recognize(scaled), scaled.width.toFloat(), scaled.height.toFloat())
+        } finally {
+            if (scaled !== page) scaled.recycle()
+        }
     }
 
     private suspend fun recognize(bitmap: Bitmap): Text = suspendCancellableCoroutine { continuation ->
@@ -54,7 +64,7 @@ class MlKitOcrEngine : OcrEngine {
                             line.text,
                             line.confidence,
                             box(line.boundingBox),
-                            line.elements.map { TextWord(it.text, it.confidence) },
+                            line.elements.map { TextWord(it.text, it.confidence, it.boundingBox?.let(::box)) },
                             tan(Math.toRadians(line.angle.toDouble())).toFloat() * width / height
                         )
                     }

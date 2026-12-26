@@ -82,7 +82,13 @@ class DocumentStore(private val root: File) {
                     .put(line.box.left.toDouble()).put(line.box.top.toDouble())
                     .put(line.box.right.toDouble()).put(line.box.bottom.toDouble())
                 val words = JSONArray()
-                line.words.forEach { words.put(JSONObject().put("text", it.text).put("confidence", it.confidence.toDouble())) }
+                line.words.forEach { word ->
+                    val json = JSONObject().put("text", word.text).put("confidence", word.confidence.toDouble())
+                    word.box?.let {
+                        json.put("box", JSONArray().put(it.left.toDouble()).put(it.top.toDouble()).put(it.right.toDouble()).put(it.bottom.toDouble()))
+                    }
+                    words.put(json)
+                }
                 lines.put(
                     JSONObject()
                         .put("text", line.text)
@@ -142,7 +148,19 @@ class DocumentStore(private val root: File) {
                                 ),
                                 (0 until words.length()).map {
                                     val word = words.getJSONObject(it)
-                                    TextWord(word.getString("text"), word.getDouble("confidence").toFloat())
+                                    val own = word.optJSONArray("box")
+                                    TextWord(
+                                        word.getString("text"),
+                                        word.getDouble("confidence").toFloat(),
+                                        own?.let {
+                                            TextBox(
+                                                it.getDouble(0).toFloat(),
+                                                it.getDouble(1).toFloat(),
+                                                it.getDouble(2).toFloat(),
+                                                it.getDouble(3).toFloat()
+                                            )
+                                        }
+                                    )
                                 },
                                 line.optDouble("slope", 0.0).toFloat()
                             )

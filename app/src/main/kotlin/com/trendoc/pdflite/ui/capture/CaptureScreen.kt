@@ -75,19 +75,47 @@ import com.trendoc.pdflite.R
 import com.trendoc.pdflite.documents.CaptureDocument
 import com.trendoc.pdflite.documents.CapturePage
 import com.trendoc.pdflite.documents.PageText
+import com.trendoc.pdflite.export.PdfStyle
 import com.trendoc.pdflite.ui.common.ErrorCard
 import com.trendoc.pdflite.ui.common.GradientButton
 import com.trendoc.pdflite.ui.common.InfoBanner
+import com.trendoc.pdflite.ui.common.ResultScreen
 import com.trendoc.pdflite.ui.common.ZoomPanBox
 import com.trendoc.pdflite.ui.common.rememberDragReorderState
 import com.trendoc.pdflite.ui.common.rememberZoomPanState
 import com.trendoc.pdflite.ui.scan.CropEditor
 import com.trendoc.pdflite.util.CameraCaptureUtils
+import com.trendoc.pdflite.util.SafFileUtils
 
 private val rowHeight = 112.dp
 private val rowSpacing = 8.dp
 
 private enum class PageAction { ADJUST, RETAKE, DELETE }
+
+@Composable
+private fun PdfStyleDialog(onDismiss: () -> Unit, onChoose: (PdfStyle) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.common_save_pdf)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Triple(PdfStyle.EXACT, R.string.capture_pdf_exact, R.string.capture_pdf_exact_detail),
+                    Triple(PdfStyle.TYPED, R.string.capture_pdf_typed, R.string.capture_pdf_typed_detail)
+                ).forEach { (style, title, detail) ->
+                    Card(onClick = { onChoose(style) }, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(detail), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.scan_crop_cancel)) } }
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -126,6 +154,15 @@ fun CaptureScreen(
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         viewModel.onImagesPicked(uris)
+    }
+
+    val pdfLauncher = rememberLauncherForActivityResult(SafFileUtils.createDocument) { viewModel.exportPdf(it) }
+    var choosingPdf by rememberSaveable { mutableStateOf(false) }
+
+    val savedPdf = uiState.savedPdfUri
+    if (savedPdf != null) {
+        ResultScreen(fileName = uiState.savedPdfName, resultUri = savedPdf, onDone = viewModel::onPdfShown)
+        return
     }
 
     val cropImage = uiState.cropImage
@@ -214,8 +251,24 @@ fun CaptureScreen(
             Library(uiState, viewModel, addControls, modifier)
         } else {
             Pages(document, uiState.texts, viewModel, ::takePhoto, addControls, modifier) {
-                ReadControls(document, uiState, viewModel::readText, viewModel::cancelReading) { showText = true }
+                ReadControls(
+                    document,
+                    uiState,
+                    viewModel::readText,
+                    viewModel::cancelReading,
+                    { showText = true },
+                    { choosingPdf = true }
+                )
             }
+        }
+    }
+
+    if (choosingPdf && document != null) {
+        PdfStyleDialog(onDismiss = { choosingPdf = false }) { style ->
+            choosingPdf = false
+            viewModel.onPdfStyleChosen(style)
+            val suffix = if (style == PdfStyle.TYPED) " typed" else ""
+            pdfLauncher.launch(document.name.replace(Regex("[\\\\/:*?\"<>|]"), "-") + suffix + ".pdf")
         }
     }
 
@@ -549,7 +602,8 @@ private fun ReadControls(
     uiState: CaptureUiState,
     onRead: () -> Unit,
     onCancel: () -> Unit,
-    onView: () -> Unit
+    onView: () -> Unit,
+    onSavePdf: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -577,6 +631,11 @@ private fun ReadControls(
             if (document.pages.any { it.id in uiState.texts }) {
                 OutlinedButton(onClick = onView, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.capture_view_text))
+                }
+            }
+            if (!uiState.isBusy && document.pages.isNotEmpty()) {
+                OutlinedButton(onClick = onSavePdf, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.common_save_pdf))
                 }
             }
         }

@@ -185,12 +185,13 @@ fun AppearanceScreen(onBack: () -> Unit) {
 
                 SectionLabel(stringResource(R.string.appearance_section_about))
                 val context = androidx.compose.ui.platform.LocalContext.current
+                val resources = androidx.compose.ui.platform.LocalResources.current
                 PrivacyPolicyRow(
                     onClick = {
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_POLICY_URL))
                         context.startActivitySafely(
                             intent,
-                            context.getString(R.string.appearance_no_browser)
+                            resources.getString(R.string.appearance_no_browser)
                         )
                     }
                 )

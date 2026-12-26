@@ -420,4 +420,9 @@
     <string name="capture_replace_page">Replace page</string>
     <string name="capture_replace_page_message">The page will be read again and your text corrections will be lost.</string>
     <string name="capture_continue">Continue</string>
+    <string name="capture_pdf_exact">Exact copy</string>
+    <string name="capture_pdf_exact_detail">Looks like your page, with text you can search and copy.</string>
+    <string name="capture_pdf_typed">Typed copy</string>
+    <string name="capture_pdf_typed_detail">Typed text on a white page with bullets and table lines. Pictures are left out, so check it for mistakes.</string>
+    <string name="capture_pdf_failed">The PDF could not be saved.</string>
 </resources>

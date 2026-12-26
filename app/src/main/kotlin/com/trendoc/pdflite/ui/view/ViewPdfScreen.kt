@@ -97,6 +97,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -119,6 +120,7 @@ fun ViewPdfScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     val pickFileLauncher = rememberLauncherForActivityResult(
         contract = SafFileUtils.openSingleDocument
@@ -182,8 +184,8 @@ fun ViewPdfScreen(
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             context.startActivitySafely(
-                                Intent.createChooser(intent, context.getString(R.string.common_share)),
-                                context.getString(R.string.common_no_app_to_share)
+                                Intent.createChooser(intent, resources.getString(R.string.common_share)),
+                                resources.getString(R.string.common_no_app_to_share)
                             )
                         }
                     )

@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.trendoc.pdflite.util.startActivitySafely
 import androidx.compose.ui.unit.dp
 
@@ -49,6 +50,7 @@ fun ResultScreen(
     onDone: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.result_done)) }) }
@@ -119,7 +121,7 @@ fun ResultScreen(
                     }
                     context.startActivitySafely(
                         Intent.createChooser(intent, null),
-                        context.getString(R.string.result_no_app_to_open)
+                        resources.getString(R.string.result_no_app_to_open)
                     )
                 }
             )
@@ -132,8 +134,8 @@ fun ResultScreen(
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     context.startActivitySafely(
-                        Intent.createChooser(intent, context.getString(R.string.common_share)),
-                        context.getString(R.string.common_no_app_to_share)
+                        Intent.createChooser(intent, resources.getString(R.string.common_share)),
+                        resources.getString(R.string.common_no_app_to_share)
                     )
                 },
                 modifier = Modifier.fillMaxWidth()

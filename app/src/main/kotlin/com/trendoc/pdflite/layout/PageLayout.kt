@@ -2,6 +2,7 @@ package com.trendoc.pdflite.layout
 
 import com.trendoc.pdflite.documents.TextBlock
 import com.trendoc.pdflite.documents.TextLine
+import java.util.IdentityHashMap
 import kotlin.math.abs
 
 data class LineSpan(val line: TextLine, val range: IntRange)
@@ -35,9 +36,15 @@ private class Entry(val pieces: List<TextLine>) {
 }
 
 fun layoutPage(blocks: List<TextBlock>): PageLayout {
-    val lines = level(blocks.flatMap { it.lines }.filter { it.text.isNotBlank() })
-    if (lines.isEmpty()) return PageLayout("", emptyList(), emptyList())
-    return write(order(rows(lines)), median(lines.map { it.height }), lines.sumOf { (it.box.right - it.box.left).toDouble() }.toFloat() / lines.sumOf { it.text.length })
+    val found = blocks.flatMap { it.lines }.filter { it.text.isNotBlank() }
+    if (found.isEmpty()) return PageLayout("", emptyList(), emptyList())
+    val lines = level(found)
+    val originals = IdentityHashMap<TextLine, TextLine>()
+    lines.forEachIndexed { index, line -> originals[line] = found[index] }
+    val usualLetterWidth =
+        lines.sumOf { (it.box.right - it.box.left).toDouble() }.toFloat() / lines.sumOf { it.text.length }
+    val layout = write(order(rows(lines)), median(lines.map { it.height }), usualLetterWidth)
+    return layout.copy(spans = layout.spans.map { it.copy(line = originals.getValue(it.line)) })
 }
 
 private fun median(values: List<Float>) = values.sorted()[(values.size - 1) / 2]

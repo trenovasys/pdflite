@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,9 @@ import com.trendoc.pdflite.documents.DocumentStore
 import com.trendoc.pdflite.documents.PageText
 import com.trendoc.pdflite.documents.defaultCaptureName
 import com.trendoc.pdflite.documents.fullFrameCorners
+import com.trendoc.pdflite.export.ExportPage
+import com.trendoc.pdflite.export.PdfStyle
+import com.trendoc.pdflite.export.writeCapturePdf
 import com.trendoc.pdflite.ocr.MlKitOcrEngine
 import com.trendoc.pdflite.ocr.OcrEngine
 import com.trendoc.pdflite.ui.scan.CropPoint
@@ -23,6 +27,7 @@ import com.trendoc.pdflite.ui.scan.defaultCropCorners
 import com.trendoc.pdflite.ui.scan.rotateBitmap
 import com.trendoc.pdflite.ui.scan.writeCroppedPage
 import com.trendoc.pdflite.util.CameraCaptureUtils
+import com.trendoc.pdflite.util.SafFileUtils
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +41,7 @@ import kotlinx.coroutines.withContext
 
 private const val DOCUMENT_KEY = "documentId"
 private const val TARGET_KEY = "targetPageId"
+private const val KEY_PDF_STYLE = "pdfStyle"
 private const val ORIGINAL_QUALITY = 95
 
 data class CaptureUiState(
@@ -50,7 +56,9 @@ data class CaptureUiState(
     val cropCorners: List<CropPoint> = defaultCropCorners,
     val cropBrightness: Float? = null,
     val isBusy: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val savedPdfUri: Uri? = null,
+    val savedPdfName: String = ""
 )
 
 class CaptureViewModel(
@@ -117,22 +125,116 @@ class CaptureViewModel(
         if (readingJob?.isActive == true) return
         _uiState.update { it.copy(errorMessage = null, readFailed = false) }
         readingJob = viewModelScope.launch {
-            var failed = false
-            try {
-                document.pages.forEachIndexed { index, page ->
-                    if (page.id in _uiState.value.texts) return@forEachIndexed
-                    _uiState.update { it.copy(readingPage = index + 1) }
-                    val text = recognize(store.pageFile(document.id, page.id))
-                    if (text == null) {
-                        failed = true
-                    } else if (withContext(Dispatchers.IO) { store.saveText(document.id, page.id, text) }) {
-                        _uiState.update { it.copy(texts = it.texts + (page.id to text)) }
-                    }
-                }
-            } finally {
-                _uiState.update { it.copy(readingPage = null) }
-            }
+            val failed = !readPages(document)
             _uiState.update { it.copy(readFailed = failed) }
+        }
+    }
+
+    private suspend fun readPages(document: CaptureDocument): Boolean {
+        var complete = true
+        try {
+            document.pages.forEachIndexed { index, page ->
+                if (page.id in _uiState.value.texts) return@forEachIndexed
+                _uiState.update { it.copy(readingPage = index + 1) }
+                val text = recognize(store.pageFile(document.id, page.id))
+                if (text == null) {
+                    complete = false
+                } else if (withContext(Dispatchers.IO) { store.saveText(document.id, page.id, text) }) {
+                    _uiState.update { it.copy(texts = it.texts + (page.id to text)) }
+                }
+            }
+        } finally {
+            _uiState.update { it.copy(readingPage = null) }
+        }
+        return complete
+    }
+
+    fun onPdfStyleChosen(style: PdfStyle) {
+        savedState[KEY_PDF_STYLE] = style.name
+    }
+
+    fun exportPdf(destination: Uri?) {
+        if (destination == null) return
+        val document = _uiState.value.current
+        if (document == null || readingJob?.isActive == true) {
+            discard(destination)
+            return
+        }
+        val style = savedState.get<String>(KEY_PDF_STYLE)?.let { PdfStyle.valueOf(it) } ?: PdfStyle.EXACT
+        _uiState.update { it.copy(errorMessage = null, readFailed = false) }
+        readingJob = viewModelScope.launch {
+            var saved = false
+            try {
+                val complete = readPages(document) && (style != PdfStyle.TYPED || addWordPositions(document))
+                if (!complete && style == PdfStyle.TYPED) {
+                    _uiState.update { it.copy(readFailed = true) }
+                    return@launch
+                }
+                _uiState.update { it.copy(isBusy = true) }
+                val texts = _uiState.value.texts
+                val pages = document.pages.map { ExportPage(store.pageFile(document.id, it.id), texts[it.id]) }
+                saved = withContext(Dispatchers.IO) { writePdf(pages, style, destination) }
+                if (saved) onPdfSaved(destination, pages.size) else showError(R.string.capture_pdf_failed)
+            } finally {
+                _uiState.update { it.copy(isBusy = false) }
+                if (!saved) discard(destination)
+            }
+        }
+    }
+
+    private suspend fun addWordPositions(document: CaptureDocument): Boolean {
+        var complete = true
+        try {
+            document.pages.forEachIndexed { index, page ->
+                val current = _uiState.value.texts[page.id] ?: return@forEachIndexed
+                val words = current.blocks.flatMap { it.lines }.flatMap { it.words }
+                if (current.blocks.isEmpty() || (words.isNotEmpty() && words.all { it.box != null })) return@forEachIndexed
+                _uiState.update { it.copy(readingPage = index + 1) }
+                val text = recognize(store.pageFile(document.id, page.id))?.copy(edited = current.edited)
+                if (text == null) {
+                    complete = false
+                } else if (withContext(Dispatchers.IO) { store.saveText(document.id, page.id, text) }) {
+                    _uiState.update { it.copy(texts = it.texts + (page.id to text)) }
+                }
+            }
+        } finally {
+            _uiState.update { it.copy(readingPage = null) }
+        }
+        return complete
+    }
+
+    fun onPdfShown() {
+        _uiState.update { it.copy(savedPdfUri = null) }
+    }
+
+    private fun writePdf(pages: List<ExportPage>, style: PdfStyle, destination: Uri): Boolean = try {
+        getApplication<Application>().contentResolver.openOutputStream(destination)!!.use {
+            writeCapturePdf(pages, style, it)
+        }
+        true
+    } catch (e: Exception) {
+        false
+    } catch (e: OutOfMemoryError) {
+        false
+    }
+
+    private suspend fun onPdfSaved(destination: Uri, pageCount: Int) {
+        val context = getApplication<Application>()
+        val name = SafFileUtils.displayName(context, destination)
+        _uiState.update { it.copy(savedPdfUri = destination, savedPdfName = name) }
+        context.appContainer.recents.record(
+            uri = destination,
+            displayName = name,
+            sizeBytes = SafFileUtils.fileSize(context, destination),
+            pageCount = pageCount,
+            sourceLabel = "Capture"
+        )
+    }
+
+    private fun discard(destination: Uri) {
+        try {
+            DocumentsContract.deleteDocument(getApplication<Application>().contentResolver, destination)
+        } catch (e: Exception) {
         }
     }
 
@@ -208,11 +310,12 @@ class CaptureViewModel(
         viewModelScope.launch {
             var failed = 0
             images.forEach { uri ->
+                val openId = documentId
                 val saved = withContext(Dispatchers.IO) {
-                    val image = decode(uri) ?: return@withContext false
-                    savePage(image, fullFrameCorners, 0f, null).also { image.recycle() }
+                    val image = decode(uri) ?: return@withContext null
+                    savePage(openId, image, fullFrameCorners, 0f, null).also { image.recycle() }
                 }
-                if (!saved) failed++
+                if (saved == null) failed++ else savedState[DOCUMENT_KEY] = saved
                 refresh()
             }
             _uiState.update { it.copy(isBusy = false) }
@@ -249,11 +352,13 @@ class CaptureViewModel(
         val target: String? = savedState[TARGET_KEY]
         _uiState.update { it.copy(isBusy = true) }
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) { savePage(image, corners, brightness, target) }
+            val openId = documentId
+            val saved = withContext(Dispatchers.IO) { savePage(openId, image, corners, brightness, target) }
+            if (saved != null) savedState[DOCUMENT_KEY] = saved
             savedState[TARGET_KEY] = null
             _uiState.update { it.copy(isBusy = false, cropImage = null) }
             refresh()
-            if (!saved) showError(R.string.scan_photo_failed)
+            if (saved == null) showError(R.string.scan_photo_failed)
         }
     }
 
@@ -302,8 +407,14 @@ class CaptureViewModel(
         null
     }
 
-    private fun savePage(image: Bitmap, corners: List<CropPoint>, brightness: Float, replacing: String?): Boolean {
-        val existing = documentId?.let(store::load)
+    private fun savePage(
+        openId: String?,
+        image: Bitmap,
+        corners: List<CropPoint>,
+        brightness: Float,
+        replacing: String?
+    ): String? {
+        val existing = openId?.let(store::load)
         val now = System.currentTimeMillis()
         val document = existing ?: store.create(defaultCaptureName(now), now)
         val pageId = DocumentStore.newId()
@@ -323,12 +434,10 @@ class CaptureViewModel(
         } catch (e: OutOfMemoryError) {
             false
         }
-        if (saved) {
-            savedState[DOCUMENT_KEY] = document.id
-        } else {
+        if (!saved) {
             store.deletePageFiles(document.id, pageId)
             if (existing == null) store.delete(document.id)
         }
-        return saved
+        return document.id.takeIf { saved }
     }
 }
