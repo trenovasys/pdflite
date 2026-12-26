@@ -18,8 +18,8 @@ class PageTextTest {
             TextBlock(listOf(TextLine("Contents", 0.9f, TextBox(0f, 0f, 0.5f, 0.1f)))),
             TextBlock(
                 listOf(
-                    TextLine("Term 1", 0.5f, TextBox(0f, 0.2f, 0.5f, 0.3f)),
-                    TextLine("Term 2", 0.25f, TextBox(0f, 0.3f, 0.5f, 0.4f))
+                    TextLine("Term 1", 0.5f, TextBox(0f, 0.25f, 0.5f, 0.35f)),
+                    TextLine("Term 2", 0.25f, TextBox(0f, 0.35f, 0.5f, 0.45f))
                 )
             )
         )

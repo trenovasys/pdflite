@@ -89,6 +89,7 @@ class DocumentStore(private val root: File) {
                         .put("confidence", line.confidence.toDouble())
                         .put("box", box)
                         .put("words", words)
+                        .put("slope", line.slope.toDouble())
                 )
             }
             blocks.put(lines)
@@ -142,7 +143,8 @@ class DocumentStore(private val root: File) {
                                 (0 until words.length()).map {
                                     val word = words.getJSONObject(it)
                                     TextWord(word.getString("text"), word.getDouble("confidence").toFloat())
-                                }
+                                },
+                                line.optDouble("slope", 0.0).toFloat()
                             )
                         }
                     )

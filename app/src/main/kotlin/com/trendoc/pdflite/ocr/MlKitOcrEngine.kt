@@ -14,6 +14,7 @@ import com.trendoc.pdflite.documents.TextWord
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
+import kotlin.math.tan
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 class MlKitOcrEngine : OcrEngine {
@@ -53,7 +54,8 @@ class MlKitOcrEngine : OcrEngine {
                             line.text,
                             line.confidence,
                             box(line.boundingBox),
-                            line.elements.map { TextWord(it.text, it.confidence) }
+                            line.elements.map { TextWord(it.text, it.confidence) },
+                            tan(Math.toRadians(line.angle.toDouble())).toFloat() * width / height
                         )
                     }
                 )

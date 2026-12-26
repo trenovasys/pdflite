@@ -1,5 +1,7 @@
 package com.trendoc.pdflite.documents
 
+import com.trendoc.pdflite.layout.layoutPage
+
 data class TextBox(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 data class TextWord(val text: String, val confidence: Float)
@@ -8,39 +10,37 @@ data class TextLine(
     val text: String,
     val confidence: Float,
     val box: TextBox,
-    val words: List<TextWord> = emptyList()
+    val words: List<TextWord> = emptyList(),
+    val slope: Float = 0f
 )
 
 data class TextBlock(val lines: List<TextLine>)
 
 data class PageText(val blocks: List<TextBlock>, val edited: String? = null) {
-    val recognized: String = blocks.joinToString("\n\n") { block -> block.lines.joinToString("\n") { it.text } }
+    private val layout = layoutPage(blocks)
+
+    val recognized: String = layout.text
 
     val text: String = edited ?: recognized
+
+    val headings: List<IntRange> = if (edited == null) layout.headings else emptyList()
 
     fun uncertainRanges(threshold: Float): List<IntRange> {
         if (edited != null) return emptyList()
         val ranges = mutableListOf<IntRange>()
-        var lineStart = 0
-        blocks.forEach { block ->
-            block.lines.forEach { line ->
-                if (line.words.isEmpty()) {
-                    if (line.confidence < threshold && line.text.isNotEmpty()) {
-                        ranges.add(lineStart until lineStart + line.text.length)
-                    }
-                } else {
-                    var from = 0
-                    line.words.forEach { word ->
-                        val at = line.text.indexOf(word.text, from)
-                        if (at >= 0 && word.text.isNotEmpty()) {
-                            if (word.confidence < threshold) ranges.add(lineStart + at until lineStart + at + word.text.length)
-                            from = at + word.text.length
-                        }
+        layout.spans.forEach { (line, range) ->
+            if (line.words.isEmpty()) {
+                if (line.confidence < threshold && !range.isEmpty()) ranges.add(range)
+            } else {
+                var from = range.first
+                line.words.forEach { word ->
+                    val at = text.indexOf(word.text, from)
+                    if (at >= 0 && word.text.isNotEmpty() && at + word.text.length <= range.last + 1) {
+                        if (word.confidence < threshold) ranges.add(at until at + word.text.length)
+                        from = at + word.text.length
                     }
                 }
-                lineStart += line.text.length + 1
             }
-            lineStart += 1
         }
         return ranges
     }

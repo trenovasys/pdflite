@@ -50,7 +50,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.dp
 import com.trendoc.pdflite.R
 import com.trendoc.pdflite.documents.CaptureDocument
@@ -173,6 +175,9 @@ fun TextReader(
     val highlight = MaterialTheme.colorScheme.primary
     val annotated = buildAnnotatedString {
         append(text)
+        pageText?.takeIf { it.text == text }?.headings?.forEach { range ->
+            addStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 1.2.em), range.first, range.last + 1)
+        }
         uncertain.forEach { range ->
             addStyle(SpanStyle(background = doubtColor), range.first, range.last + 1)
         }
