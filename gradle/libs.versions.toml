@@ -13,6 +13,7 @@ pdfboxAndroid = "2.0.27.0"
 playServicesAds = "25.5.0"
 ump = "4.0.0"
 billingKtx = "9.1.0"
+mlkitDocumentScanner = "16.0.0"
 junit = "4.13.2"
 orgJson = "20260814"
 androidxJunit = "1.2.1"
@@ -43,6 +44,7 @@ pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref
 play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "playServicesAds" }
 ump = { group = "com.google.android.ump", name = "user-messaging-platform", version.ref = "ump" }
 billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "billingKtx" }
+play-services-mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "mlkitDocumentScanner" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }

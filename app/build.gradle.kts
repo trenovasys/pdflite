@@ -144,6 +144,7 @@ dependencies {
     implementation(libs.play.services.ads)
     implementation(libs.ump)
     implementation(libs.billing.ktx)
+    implementation(libs.play.services.mlkit.document.scanner)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

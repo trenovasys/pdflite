@@ -103,6 +103,26 @@
     <string name="tool_add_text_desc">Type onto scanned forms with no fillable fields</string>
     <string name="tool_add_text_badge">Any PDF</string>
     <string name="tool_add_text_link">Start Typing</string>
+    <string name="tool_scan_label">Scan Document</string>
+    <string name="tool_scan_desc">Capture paper pages with automatic edge detection</string>
+    <string name="tool_scan_badge">Camera</string>
+    <string name="tool_scan_link">Scan Pages</string>
+    <string name="scan_intro">Photograph your pages. Edges are found and cropped for you, then you save them as one PDF.</string>
+    <string name="scan_start">Scan pages</string>
+    <string name="scan_preparing">Preparing the scanner…</string>
+    <string name="scan_unavailable">The scanner could not start. It needs Google Play services, and an internet connection the first time.</string>
+    <string name="scan_add_pages">Add more pages</string>
+    <string name="scan_start_over">Start over</string>
+    <string name="scan_add_failed">Those pages could not be added. Your earlier pages are kept.</string>
+    <string name="scan_photo">High quality photo</string>
+    <string name="scan_add_photo">Add high quality photo</string>
+    <string name="scan_crop_hint">Drag the corners to the edges of the page</string>
+    <string name="scan_crop_use">Use page</string>
+    <string name="scan_crop_rotate">Rotate</string>
+    <string name="scan_crop_cancel">Cancel</string>
+    <string name="scan_brightness">Brightness</string>
+    <string name="scan_photo_failed">That photo could not be used. Please try again.</string>
+    <string name="scan_camera_denied">Camera permission is needed to take a photo.</string>
     <string name="home_byline">BY TRENOVASYS · Offline PDF Toolkit</string>
     <string name="home_ad_free_remaining">Ad-free (%1$s)</string>
     <string name="common_remove_ads">Remove Ads</string>
@@ -352,4 +372,5 @@
     <string name="recents_source_image_to_pdf">Image to PDF</string>
     <string name="recents_source_fill_forms">Fill Forms</string>
     <string name="recents_source_add_text">Add Text</string>
+    <string name="recents_source_scan">Scan</string>
 </resources>

@@ -161,5 +161,6 @@ private fun sourceLabelText(stored: String): String = when (stored) {
     "Image to PDF" -> stringResource(R.string.recents_source_image_to_pdf)
     "Fill Forms" -> stringResource(R.string.recents_source_fill_forms)
     "Add Text" -> stringResource(R.string.recents_source_add_text)
+    "Scan" -> stringResource(R.string.recents_source_scan)
     else -> stored
 }
