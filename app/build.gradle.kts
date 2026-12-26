@@ -143,6 +143,7 @@ dependencies {
     implementation(libs.ump)
     implementation(libs.billing.ktx)
     implementation(libs.play.services.mlkit.document.scanner)
+    implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

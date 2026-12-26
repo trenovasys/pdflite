@@ -60,6 +60,7 @@ import com.trendoc.pdflite.billing.EntitlementRepository
 import com.trendoc.pdflite.ui.common.GradientButton
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.TextFields
@@ -86,6 +87,9 @@ private val bigTool = ToolCard(
     "view_pdf", Color(0xFF3B7FB5), Icons.Filled.Visibility
 )
 private val documentTools = listOf(
+    ToolCard(
+    R.string.tool_capture_label, R.string.tool_capture_desc, R.string.tool_capture_badge, R.string.tool_capture_link,
+    "capture", Color(0xFF6B4FA3), Icons.Filled.AutoStories),
     ToolCard(
     R.string.tool_merge_label, R.string.tool_merge_desc, R.string.tool_merge_badge, R.string.tool_merge_link,
     "merge", Color(0xFFB7091B), Icons.Filled.SwapVert),

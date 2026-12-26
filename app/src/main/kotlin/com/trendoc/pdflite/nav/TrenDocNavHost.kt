@@ -39,6 +39,7 @@ import com.trendoc.pdflite.billing.EntitlementRepository
 import com.trendoc.pdflite.onboarding.OnboardingRepository
 import com.trendoc.pdflite.onboarding.OnboardingScreen
 import com.trendoc.pdflite.ui.billing.BillingScreen
+import com.trendoc.pdflite.ui.capture.CaptureScreen
 import com.trendoc.pdflite.ui.common.AdBanner
 import com.trendoc.pdflite.ui.compress.CompressScreen
 import com.trendoc.pdflite.ui.fillforms.FillFormsScreen
@@ -67,6 +68,7 @@ object Routes {
     const val FILL_FORMS = "fill_forms"
     const val ADD_TEXT = "add_text"
     const val SCAN = "scan"
+    const val CAPTURE = "capture"
     const val APPEARANCE = "appearance"
     const val BILLING = "billing"
     const val FILES = "files"
@@ -188,6 +190,9 @@ fun TrenDocNavHost() {
                     }
                 )
             }
+            composable(Routes.CAPTURE) {
+                CaptureScreen(onDone = { navController.popBackStack(Routes.HOME, inclusive = false) })
+            }
             composable(Routes.SCAN) {
                 ScanScreen(onDone = { navController.popBackStack(Routes.HOME, inclusive = false) })
             }
@@ -230,7 +235,7 @@ fun TrenDocNavHost() {
 private val toolRoutes = setOf(
     Routes.HOME, Routes.MERGE, Routes.SPLIT, Routes.COMPRESS,
     Routes.IMAGE_TO_PDF, Routes.PDF_TO_IMAGE, Routes.VIEW_PDF, Routes.FILL_FORMS,
-    Routes.ADD_TEXT, Routes.SCAN
+    Routes.ADD_TEXT, Routes.SCAN, Routes.CAPTURE
 )
 
 private data class NavTab(val route: String, val icon: ImageVector, val labelRes: Int)

@@ -53,11 +53,13 @@ fun CropEditor(
     isBusy: Boolean,
     onRotate: () -> Unit,
     onCancel: () -> Unit,
-    onConfirm: (List<CropPoint>, Float) -> Unit
+    onConfirm: (List<CropPoint>, Float) -> Unit,
+    initialCorners: List<CropPoint> = defaultCropCorners,
+    initialBrightness: Float? = null
 ) {
-    var corners by remember(image) { mutableStateOf(defaultCropCorners) }
+    var corners by remember(image) { mutableStateOf(initialCorners) }
     val source = remember(image) { CropPreview(image) }
-    var brightness by remember(image) { mutableFloatStateOf(source.suggestedLevel) }
+    var brightness by remember(image) { mutableFloatStateOf(initialBrightness ?: source.suggestedLevel) }
     val preview = remember(source, brightness) { source.render(brightness).asImageBitmap() }
     val accent = MaterialTheme.colorScheme.primary
     val valid = isConvexQuad(corners)
