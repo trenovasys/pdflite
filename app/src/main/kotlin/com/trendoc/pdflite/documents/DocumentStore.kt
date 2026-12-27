@@ -1,5 +1,6 @@
 package com.trendoc.pdflite.documents
 
+import com.trendoc.pdflite.export.Rule
 import com.trendoc.pdflite.ui.scan.CropPoint
 import com.trendoc.pdflite.ui.scan.Enhancement
 import java.io.File
@@ -103,6 +104,11 @@ class DocumentStore(private val root: File) {
         }
         val json = JSONObject().put("blocks", blocks)
         text.edited?.let { json.put("edited", it) }
+        val rules = JSONArray()
+        text.rules.forEach {
+            rules.put(JSONArray().put(it.startX.toDouble()).put(it.startY.toDouble()).put(it.endX.toDouble()).put(it.endY.toDouble()))
+        }
+        if (rules.length() > 0) json.put("rules", rules)
         writeAtomically(textFile(documentId, pageId), json.toString())
         true
     }
@@ -131,6 +137,17 @@ class DocumentStore(private val root: File) {
             val blocks = json.getJSONArray("blocks")
             PageText(
                 edited = if (json.has("edited")) json.getString("edited") else null,
+                rules = json.optJSONArray("rules")?.let { rules ->
+                    (0 until rules.length()).map {
+                        val rule = rules.getJSONArray(it)
+                        Rule(
+                            rule.getDouble(0).toFloat(),
+                            rule.getDouble(1).toFloat(),
+                            rule.getDouble(2).toFloat(),
+                            rule.getDouble(3).toFloat()
+                        )
+                    }
+                }.orEmpty(),
                 blocks = (0 until blocks.length()).map { blockIndex ->
                     val lines = blocks.getJSONArray(blockIndex)
                     TextBlock(

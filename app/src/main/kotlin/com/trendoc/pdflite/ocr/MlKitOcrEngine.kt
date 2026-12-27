@@ -11,11 +11,16 @@ import com.trendoc.pdflite.documents.TextBlock
 import com.trendoc.pdflite.documents.TextBox
 import com.trendoc.pdflite.documents.TextLine
 import com.trendoc.pdflite.documents.TextWord
+import com.trendoc.pdflite.export.GrayImage
+import com.trendoc.pdflite.export.Rule
+import com.trendoc.pdflite.export.findTableRules
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 import kotlin.math.tan
 import kotlinx.coroutines.suspendCancellableCoroutine
+
+private const val RULE_WIDTH = 1200
 
 class MlKitOcrEngine : OcrEngine {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -27,8 +32,28 @@ class MlKitOcrEngine : OcrEngine {
             result = readAt(page, scale)
             if (result.blocks.isNotEmpty()) break
         }
-        val detail = detailScale(longSide) ?: return result
-        return mergeReadings(result, readAt(page, detail))
+        val detail = detailScale(longSide)
+        if (detail != null) result = mergeReadings(result, readAt(page, detail))
+        return if (result.blocks.isEmpty()) result else result.copy(rules = tableRules(page))
+    }
+
+    private fun tableRules(page: Bitmap): List<Rule> = try {
+        val scale = minOf(1f, RULE_WIDTH.toFloat() / page.width)
+        val width = (page.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (page.height * scale).roundToInt().coerceAtLeast(1)
+        val small = Bitmap.createScaledBitmap(page, width, height, true)
+        val pixels = IntArray(width * height)
+        small.getPixels(pixels, 0, width, 0, 0, width, height)
+        if (small !== page) small.recycle()
+        for (i in pixels.indices) {
+            val pixel = pixels[i]
+            pixels[i] = ((pixel shr 16 and 0xFF) * 3 + (pixel shr 8 and 0xFF) * 6 + (pixel and 0xFF)) / 10
+        }
+        findTableRules(GrayImage(pixels, width, height)).map {
+            Rule(it.startX / width, it.startY / height, it.endX / width, it.endY / height)
+        }
+    } catch (e: OutOfMemoryError) {
+        emptyList()
     }
 
     private suspend fun readAt(page: Bitmap, scale: Float): PageText {

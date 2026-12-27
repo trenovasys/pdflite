@@ -1,5 +1,6 @@
 package com.trendoc.pdflite.documents
 
+import com.trendoc.pdflite.export.Rule
 import com.trendoc.pdflite.layout.layoutPage
 
 data class TextBox(val left: Float, val top: Float, val right: Float, val bottom: Float)
@@ -16,8 +17,8 @@ data class TextLine(
 
 data class TextBlock(val lines: List<TextLine>)
 
-data class PageText(val blocks: List<TextBlock>, val edited: String? = null) {
-    private val layout = layoutPage(blocks)
+data class PageText(val blocks: List<TextBlock>, val edited: String? = null, val rules: List<Rule> = emptyList()) {
+    private val layout = layoutPage(blocks, rules)
 
     val recognized: String = layout.text
 

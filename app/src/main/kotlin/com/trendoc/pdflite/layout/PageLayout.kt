@@ -2,6 +2,7 @@ package com.trendoc.pdflite.layout
 
 import com.trendoc.pdflite.documents.TextBlock
 import com.trendoc.pdflite.documents.TextLine
+import com.trendoc.pdflite.export.Rule
 import java.util.IdentityHashMap
 import kotlin.math.abs
 
@@ -18,6 +19,11 @@ private const val PARAGRAPH_GAP = 1.2f
 private const val TABLE_GAP = 2.5f
 private const val ROW_OFFSET = 0.7f
 private const val LABEL_LENGTH = 25
+private const val CELL_LENGTH = 25
+private const val TABLE_ROWS = 3
+private const val TABLE_COLUMNS = 3
+
+private val number = Regex("^[\\d.,%+/ -]*\\d[\\d.,%+/ -]*$")
 
 private val pageNumber = Regex("^\\W*\\d{1,4}\\W*$")
 private val listStart = Regex("^\\s*([•·▪○●*–-]\\s+|\\(?\\d{1,2}[.)]\\s+|\\(?[a-zA-Z][.)]\\s+)")
@@ -26,7 +32,9 @@ private val TextLine.height get() = box.bottom - box.top
 private val TextLine.middle get() = (box.top + box.bottom) / 2
 private val TextLine.letterWidth get() = (box.right - box.left) / text.length
 
-private class Entry(val pieces: List<TextLine>) {
+private class Row(val pieces: List<TextLine>, val cells: Set<Int> = emptySet())
+
+private class Entry(val pieces: List<TextLine>, val cells: Set<Int> = emptySet()) {
     val left = pieces.minOf { it.box.left }
     val right = pieces.maxOf { it.box.right }
     val top = pieces.minOf { it.box.top }
@@ -35,15 +43,24 @@ private class Entry(val pieces: List<TextLine>) {
     val length = pieces.sumOf { it.text.length }
 }
 
-fun layoutPage(blocks: List<TextBlock>): PageLayout {
-    val found = blocks.flatMap { it.lines }.filter { it.text.isNotBlank() }
+fun layoutPage(blocks: List<TextBlock>, rules: List<Rule> = emptyList()): PageLayout {
+    val found = blocks.flatMap { it.lines }.filter { it.text.isNotBlank() }.flatMap { splitAtColumns(it, rules) }
     if (found.isEmpty()) return PageLayout("", emptyList(), emptyList())
     val lines = level(found)
     val originals = IdentityHashMap<TextLine, TextLine>()
     lines.forEachIndexed { index, line -> originals[line] = found[index] }
     val usualLetterWidth =
         lines.sumOf { (it.box.right - it.box.left).toDouble() }.toFloat() / lines.sumOf { it.text.length }
-    val layout = write(order(rows(lines)), median(lines.map { it.height }), usualLetterWidth)
+    val ruled = ruledRows(found, rules).map { cells ->
+        val pieces = cells.flatMap { cell -> cell.map { lines[it] } }
+        val starts = cells.dropLast(1).runningFold(0) { at, cell -> at + cell.size }.drop(1)
+        Row(pieces, starts.toSet())
+    }
+    val used = IdentityHashMap<TextLine, Unit>()
+    ruled.forEach { row -> row.pieces.forEach { used[it] = Unit } }
+    val loose = aligned(rows(lines.filterNot { used.containsKey(it) }))
+    val sorted = (loose + ruled).sortedBy { row -> row.pieces.minOf { it.middle } }
+    val layout = write(order(sorted), median(lines.map { it.height }), usualLetterWidth)
     return layout.copy(spans = layout.spans.map { it.copy(line = originals.getValue(it.line)) })
 }
 
@@ -77,38 +94,62 @@ private fun rows(lines: List<TextLine>): List<List<TextLine>> {
 private fun isTableRow(row: List<TextLine>) =
     row.size > 1 && (row.any { pageNumber.matches(it.text) } || row.dropLast(1).any { it.text.length <= LABEL_LENGTH && it.text.trimEnd().endsWith(':') })
 
-private fun order(rows: List<List<TextLine>>): List<Entry> {
+private fun isCellRow(row: List<TextLine>) =
+    row.size > 1 && row.all { it.text.length <= CELL_LENGTH && !listStart.containsMatchIn(it.text) }
+
+private fun aligned(rows: List<List<TextLine>>): List<Row> {
+    val result = mutableListOf<Row>()
+    var start = 0
+    while (start < rows.size) {
+        var end = start
+        while (end < rows.size && isCellRow(rows[end])) end++
+        val run = rows.subList(start, end)
+        val table = run.size >= TABLE_ROWS && (
+            run.all { it.size >= TABLE_COLUMNS } ||
+                run.count { row -> row.any { number.matches(it.text) } } * 2 > run.size
+            )
+        if (table) run.forEach { result.add(Row(it, (1 until it.size).toSet())) }
+        else run.forEach { result.add(Row(it)) }
+        if (end < rows.size && !isCellRow(rows[end])) result.add(Row(rows[end++]))
+        start = end
+    }
+    return result
+}
+
+private fun order(rows: List<Row>): List<Entry> {
     val entries = mutableListOf<Entry>()
-    val left = mutableListOf<TextLine>()
-    val right = mutableListOf<TextLine>()
-    var gutter = 0f
+    val columns = mutableListOf<MutableList<TextLine>>()
+    var gutters = emptyList<Float>()
 
     fun flush() {
-        (left + right).forEach { entries.add(Entry(listOf(it))) }
-        left.clear()
-        right.clear()
+        columns.forEach { column -> column.forEach { entries.add(Entry(listOf(it))) } }
+        columns.clear()
     }
 
+    fun columnOf(line: TextLine) = gutters.count { (line.box.left + line.box.right) / 2 > it }
+
     rows.forEach { row ->
+        val pieces = row.pieces
         when {
-            isTableRow(row) -> {
+            row.cells.isNotEmpty() || isTableRow(pieces) -> {
                 flush()
-                entries.add(Entry(row))
+                entries.add(Entry(pieces, row.cells))
             }
-            row.size > 1 -> {
-                if (left.isEmpty() && right.isEmpty()) gutter = (row[0].box.right + row[1].box.left) / 2
-                row.forEach { if ((it.box.left + it.box.right) / 2 < gutter) left.add(it) else right.add(it) }
+            pieces.size > 1 -> {
+                if (columns.isNotEmpty() && pieces.size > columns.size) flush()
+                if (columns.isEmpty()) {
+                    gutters = pieces.zipWithNext { first, second -> (first.box.right + second.box.left) / 2 }
+                    repeat(pieces.size) { columns.add(mutableListOf()) }
+                }
+                pieces.forEach { columns[columnOf(it)].add(it) }
             }
             else -> {
-                val line = row[0]
-                val inColumns = left.isNotEmpty() || right.isNotEmpty()
-                if (inColumns && line.box.right <= gutter) {
-                    left.add(line)
-                } else if (inColumns && line.box.left >= gutter) {
-                    right.add(line)
+                val line = pieces[0]
+                if (columns.isNotEmpty() && gutters.none { line.box.left < it && line.box.right > it }) {
+                    columns[columnOf(line)].add(line)
                 } else {
                     flush()
-                    entries.add(Entry(row))
+                    entries.add(Entry(pieces))
                 }
             }
         }
@@ -139,8 +180,12 @@ private fun write(entries: List<Entry>, usualHeight: Float, usualLetterWidth: Fl
                 abs(entry.left - before.left) < entry.height * 2
             if (!continues) {
                 val tableRows = before.pieces.size > 1 && entry.pieces.size > 1
-                val apart = heading || previousHeading || gap <= -entry.height ||
-                    gap >= entry.height * (if (tableRows) TABLE_GAP else PARAGRAPH_GAP)
+                val sameTable = before.cells.isNotEmpty() && entry.cells.isNotEmpty()
+                val apart = heading || previousHeading || gap <= -entry.height || gap >= entry.height * when {
+                    sameTable -> TABLE_GAP * 2
+                    tableRows -> TABLE_GAP
+                    else -> PARAGRAPH_GAP
+                }
                 text.append(if (apart) "\n\n" else "\n")
             } else if (text.length > 1 && text.last() == '-' && text[text.length - 2].isLetter() && first.text.first().isLowerCase()) {
                 text.deleteCharAt(text.length - 1)
@@ -152,7 +197,7 @@ private fun write(entries: List<Entry>, usualHeight: Float, usualLetterWidth: Fl
         }
         val start = text.length
         entry.pieces.forEachIndexed { index, line ->
-            if (index > 0) text.append(' ')
+            if (index > 0) text.append(if (index in entry.cells) '\t' else ' ')
             val from = text.length
             text.append(line.text)
             spans.add(LineSpan(line, from until text.length))

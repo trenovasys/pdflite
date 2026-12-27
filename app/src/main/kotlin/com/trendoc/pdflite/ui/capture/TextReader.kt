@@ -174,7 +174,7 @@ fun TextReader(
 
     val highlight = MaterialTheme.colorScheme.primary
     val annotated = buildAnnotatedString {
-        append(text)
+        append(text.replace('\t', '\u2003'))
         pageText?.takeIf { it.text == text }?.headings?.forEach { range ->
             addStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 1.2.em), range.first, range.last + 1)
         }

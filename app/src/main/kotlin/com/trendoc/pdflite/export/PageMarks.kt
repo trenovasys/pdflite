@@ -193,6 +193,13 @@ fun findBullets(image: GrayImage, lines: List<TextLine>): Map<TextLine, Bullet> 
                 blob.points.size >= blob.width * blob.height * 0.5f &&
                 abs(top + (blob.top + blob.bottom) / 2f - middle) <= height * 0.35f
         } ?: return@forEach
+        val dotX = (left + (dot.left + dot.right) / 2f) / image.width
+        val dotY = (top + (dot.top + dot.bottom) / 2f) / image.height
+        val partOfText = lines.any { other ->
+            other !== line && dotX > other.box.left && dotX < other.box.right &&
+                dotY > other.box.top && dotY < other.box.bottom
+        }
+        if (partOfText) return@forEach
         found[line] = Bullet(
             (left + (dot.left + dot.right) / 2f) / image.width,
             (top + (dot.top + dot.bottom) / 2f) / image.height,
