@@ -90,7 +90,8 @@ class MlKitOcrEngine : OcrEngine {
                             line.confidence,
                             box(line.boundingBox),
                             line.elements.map { TextWord(it.text, it.confidence, it.boundingBox?.let(::box)) },
-                            tan(Math.toRadians(line.angle.toDouble())).toFloat() * width / height
+                            tan(Math.toRadians(line.angle.toDouble())).toFloat() * width / height,
+                            line.angle
                         )
                     }
                 )

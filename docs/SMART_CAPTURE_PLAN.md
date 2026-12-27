@@ -1,6 +1,6 @@
 # TrenDoc Smart Capture: assessment and integration plan
 
-Status: approved. Steps 1 to 7 of section 6 are built, plus PDF export of captures as an exact or a typed copy.
+Status: approved. All eight steps of section 6 are built, plus PDF export of captures as an exact or a typed copy. Test results and gaps are in [SMART_CAPTURE_REPORT.md](SMART_CAPTURE_REPORT.md).
 
 ## 1. Existing application
 

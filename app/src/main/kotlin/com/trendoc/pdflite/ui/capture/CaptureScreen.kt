@@ -101,6 +101,7 @@ private fun PdfStyleDialog(onDismiss: () -> Unit, onChoose: (PdfStyle) -> Unit) 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     Triple(PdfStyle.EXACT, R.string.capture_pdf_exact, R.string.capture_pdf_exact_detail),
+                    Triple(PdfStyle.CLEAN, R.string.capture_pdf_clean, R.string.capture_pdf_clean_detail),
                     Triple(PdfStyle.TYPED, R.string.capture_pdf_typed, R.string.capture_pdf_typed_detail)
                 ).forEach { (style, title, detail) ->
                     Card(onClick = { onChoose(style) }, modifier = Modifier.fillMaxWidth()) {
@@ -291,7 +292,11 @@ fun CaptureScreen(
         PdfStyleDialog(onDismiss = { choosingPdf = false }) { style ->
             choosingPdf = false
             viewModel.onPdfStyleChosen(style)
-            val suffix = if (style == PdfStyle.TYPED) " typed" else ""
+            val suffix = when (style) {
+                PdfStyle.EXACT -> ""
+                PdfStyle.CLEAN -> " clean"
+                PdfStyle.TYPED -> " typed"
+            }
             pdfLauncher.launch(document.name.replace(Regex("[\\\\/:*?\"<>|]"), "-") + suffix + ".pdf")
         }
     }
@@ -647,6 +652,7 @@ private fun ReadControls(
                 progress = { (reading - 1f) / document.pages.size.coerceAtLeast(1) },
                 modifier = Modifier.fillMaxWidth()
             )
+            Text(stringResource(R.string.capture_reading_background), style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onCancel) { Text(stringResource(R.string.scan_crop_cancel)) }
         } else {
             if (document.pages.any { it.id !in uiState.texts }) {

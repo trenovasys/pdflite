@@ -407,6 +407,8 @@
     <string name="capture_view_text">View text</string>
     <string name="capture_reading">Reading page %1$d of %2$d</string>
     <string name="capture_read_failed">Some pages could not be read.</string>
+    <string name="capture_reading_background">You can leave this screen. Reading carries on.</string>
+    <string name="capture_no_space">Not enough free storage. Free some space and try again.</string>
     <string name="capture_search">Search text</string>
     <string name="capture_search_clear">Clear search</string>
     <string name="capture_search_previous">Previous match</string>
@@ -429,6 +431,8 @@
     <string name="capture_continue">Continue</string>
     <string name="capture_pdf_exact">Exact copy</string>
     <string name="capture_pdf_exact_detail">Looks like your page, with text you can search and copy.</string>
+    <string name="capture_pdf_clean">Clean scan</string>
+    <string name="capture_pdf_clean_detail">Cuts away the background, splits book spreads into pages and brightens the paper. Check that nothing was cut off.</string>
     <string name="capture_pdf_typed">Typed copy</string>
     <string name="capture_pdf_typed_detail">Typed text with the page colours, bullets and table lines. Pictures turn blurry, so check it for mistakes.</string>
     <string name="capture_pdf_failed">The PDF could not be saved.</string>

@@ -18,7 +18,7 @@ import com.trendoc.pdflite.ui.scan.scanPageSize
 import java.io.File
 import java.io.OutputStream
 
-enum class PdfStyle { EXACT, TYPED }
+enum class PdfStyle { EXACT, CLEAN, TYPED }
 
 data class ExportPage(val image: File, val text: PageText?)
 

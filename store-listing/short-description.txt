@@ -1,1 +1,1 @@
-Merge, split, compress, fill PDFs on-device. No subscription, no account.
+Scan, merge, split, compress, fill PDFs on-device. No subscription, no account.

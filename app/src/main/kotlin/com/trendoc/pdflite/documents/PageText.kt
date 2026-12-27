@@ -12,7 +12,8 @@ data class TextLine(
     val confidence: Float,
     val box: TextBox,
     val words: List<TextWord> = emptyList(),
-    val slope: Float = 0f
+    val slope: Float = 0f,
+    val angle: Float = 0f
 )
 
 data class TextBlock(val lines: List<TextLine>)

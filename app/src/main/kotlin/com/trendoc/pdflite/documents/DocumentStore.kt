@@ -10,7 +10,14 @@ import org.json.JSONObject
 
 private const val MANIFEST = "document.json"
 
-class DocumentStore(private val root: File) {
+private const val MIN_FREE_BYTES = 100L * 1024 * 1024
+
+class DocumentStore(
+    private val root: File,
+    private val freeBytes: () -> Long = { generateSequence(root) { it.parentFile }.first { it.exists() }.usableSpace }
+) {
+
+    fun hasRoom(): Boolean = freeBytes() >= MIN_FREE_BYTES
 
     fun list(): List<CaptureDocument> = synchronized(this) {
         root.listFiles().orEmpty()

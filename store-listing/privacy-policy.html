@@ -305,13 +305,13 @@
 
   <h1 class="title">Privacy Policy</h1>
   <div class="meta-row">
-    <span>Effective <b>September 27, 2026</b></span>
+    <span>Effective <b>December 27, 2026</b></span>
     <span>Applies to package <span class="mono">com.trendoc.pdflite</span></span>
   </div>
   <p class="lede">
-    TrenDoc merges, splits, compresses, converts and fills in PDFs entirely on your device. This
-    page explains, plainly, what that means for your data — most of which is that there
-    isn't any to explain, since your files never leave your phone.
+    TrenDoc scans, reads, merges, splits, compresses, converts and fills in PDFs on your device. Your
+    documents are not uploaded. This page explains what is stored on your phone and what the Google
+    components inside the app send to Google.
   </p>
 
   <div class="layout">
@@ -324,11 +324,12 @@
         <li><a href="#local-storage"><span class="num">04</span>What's stored on your device</a></li>
         <li><a href="#ads"><span class="num">05</span>Advertising (Google AdMob)</a></li>
         <li><a href="#billing"><span class="num">06</span>Purchases (Google Play Billing)</a></li>
-        <li><a href="#sharing"><span class="num">07</span>Data we share</a></li>
-        <li><a href="#children"><span class="num">08</span>Children's privacy</a></li>
-        <li><a href="#choices"><span class="num">09</span>Your choices</a></li>
-        <li><a href="#changes"><span class="num">10</span>Changes to this policy</a></li>
-        <li><a href="#contact"><span class="num">11</span>Contact</a></li>
+        <li><a href="#mlkit"><span class="num">07</span>Scanning and text reading (Google ML Kit)</a></li>
+        <li><a href="#sharing"><span class="num">08</span>Data we share</a></li>
+        <li><a href="#children"><span class="num">09</span>Children's privacy</a></li>
+        <li><a href="#choices"><span class="num">10</span>Your choices</a></li>
+        <li><a href="#changes"><span class="num">11</span>Changes to this policy</a></li>
+        <li><a href="#contact"><span class="num">12</span>Contact</a></li>
       </ol>
     </nav>
 
@@ -343,15 +344,15 @@
         </p>
         <div class="card">
           <div class="card-title"><span class="dot none"></span>Never collected</div>
-          <p>The content of your PDFs or photos, their file names, or anything about what you do with them.</p>
+          <p>TrenDoc does not receive the content of your PDFs, photos or scans, the text read from them, or their file names.</p>
         </div>
         <div class="card">
           <div class="card-title"><span class="dot local"></span>Stored only on your device</div>
-          <p>Your Appearance preferences, your recent-files list, and when any ad-free period ends — all in local app storage, never transmitted anywhere.</p>
+          <p>Your saved captures and the text read from them, your Appearance preferences, your recent-files list, and when any ad-free period ends.</p>
         </div>
         <div class="card">
           <div class="card-title"><span class="dot third"></span>Handled by Google, not TrenDoc</div>
-          <p>Advertising identifiers (AdMob) and purchase records (Play Billing) — see sections 5 and 6.</p>
+          <p>Advertising identifiers (AdMob), purchase records (Play Billing), and usage and performance metrics about the scanning and text reading components (ML Kit). See sections 5 to 7.</p>
         </div>
       </section>
 
@@ -361,19 +362,15 @@
           TrenDoc opens files exclusively through Android's <strong>Storage Access
           Framework</strong> (SAF) — the system file picker you already use for Google
           Drive, Files, or any other app. When you pick a file, Android grants TrenDoc a
-          one-time handle to <em>that specific file</em>; TrenDoc never requests broad
+          handle to <em>that specific file</em>; TrenDoc never requests broad
           storage access, and never scans your device for other files. The one exception is the optional
           <strong>Files</strong> tab: if you choose a folder there, Android lets TrenDoc list
           that folder (and only that folder) until you pick a different one or uninstall.
         </p>
         <p>
-          Processing (merging, splitting, compressing, rendering, converting) happens
-          entirely in the app's own memory and temporary cache. The result is written back
-          out only through another SAF picker — a location you choose, every time. At no
-          point does a file, a thumbnail, or any text extracted from a PDF get sent over
-          the network. TrenDoc's <span class="mono">INTERNET</span> permission (see §3) is
-          used solely by the advertising, consent and billing SDKs described below — the file-processing
-          code itself never calls it.
+          Processing (merging, splitting, compressing, rendering, converting, scanning and reading text) happens
+          on your device. A saved PDF is written only to a location you choose. TrenDoc does not send any file,
+          image or text read from a document over the network. Sharing a file sends it only to the app you pick.
         </p>
       </section>
 
@@ -388,15 +385,15 @@
             <tbody>
               <tr>
                 <td><span class="mono">INTERNET</span></td>
-                <td>Fetching the AdMob banner ad and communicating with Google Play Billing. Not used by any PDF/image processing code.</td>
+                <td>Ads, ad consent, Google Play Billing, and the metrics sent by ML Kit (section 7). TrenDoc's own file-processing code does not use it.</td>
               </tr>
               <tr>
                 <td><span class="mono">ACCESS_NETWORK_STATE</span></td>
-                <td>Letting the AdMob SDK check connectivity before requesting an ad, so it can fail quietly rather than hang.</td>
+                <td>Letting the Google components check for a connection before using it.</td>
               </tr>
               <tr>
                 <td><span class="mono">CAMERA</span></td>
-                <td>Asked for only when you tap "Take Photo" in Image(s) → PDF. The photo is saved to the app's private cache, used to build your PDF, and is never transmitted. You can refuse it and still use every other feature.</td>
+                <td>Asked for only when you choose to take a photo in Image(s) to PDF, Scan Document or Smart Capture. Photos are not transmitted. You can refuse it and still use the features that do not take photos.</td>
               </tr>
             </tbody>
           </table>
@@ -411,9 +408,8 @@
       <section id="local-storage">
         <h2><span class="section-num">04</span>What's stored on your device</h2>
         <p>
-          TrenDoc keeps a small amount of app preference data in local, private app storage
-          (Android Jetpack DataStore) — the same mechanism any app uses to remember a
-          setting. None of it is synced to a server, an account, or any other device.
+          TrenDoc keeps the items below in private app storage on your device. TrenDoc has no server or account
+          to sync them to. Android's own backup and device-to-device transfer are covered below the table.
         </p>
         <div class="overflow-wrap">
           <table class="data-table">
@@ -421,6 +417,10 @@
               <tr><th>Stored value</th><th>Purpose</th></tr>
             </thead>
             <tbody>
+              <tr>
+                <td>Smart Capture documents: your original photos or imported pages, the corrected page images, the text read from them and your edits</td>
+                <td>Lets you reopen, search, edit and export your captures. You can delete a page or a whole capture in the app.</td>
+              </tr>
               <tr>
                 <td>Accent color, card/border/muted tint, background style, Home layout, theme (light/dark/system)</td>
                 <td>Remembers your Appearance choices between launches.</td>
@@ -440,7 +440,8 @@
             </tbody>
           </table>
         </div>
-        <p>Uninstalling TrenDoc deletes all of it, along with everything in the app's temporary processing cache.</p>
+        <p>Uninstalling TrenDoc deletes all of it from your device, including your captures, along with the app's temporary files. Save a PDF copy of anything you want to keep.</p>
+        <p>If Android backup is on, your Appearance choices and similar settings can be included in it. Captures, your recent-files list, the Files tab folder and the ad-free end time are excluded from cloud backup. When you move to a new phone with Android's device-to-device transfer, captures are carried across.</p>
       </section>
 
       <section id="ads">
@@ -478,40 +479,61 @@
         </p>
       </section>
 
-      <section id="sharing">
-        <h2><span class="section-num">07</span>Data we share</h2>
+      <section id="mlkit">
+        <h2><span class="section-num">07</span>Scanning and text reading (Google ML Kit)</h2>
         <p>
-          TrenDoc has no analytics SDK, no crash-reporting service, and no advertising
-          network of its own. The only data that leaves your device is what's described in
-          §5 and §6 above — traffic between your device and Google's AdMob / Play Billing
-          services, governed by Google's policies, not TrenDoc's. The advertising ID is shared with
+          Smart Capture reads text with Google's <strong>ML Kit</strong>, which is built into the app and works
+          without a connection. Scan Document uses Google's ML Kit <strong>document scanner</strong>, provided
+          through Google Play services, which downloads the scanner before its first use. Both process your
+          pages on your device. ML Kit does not send your images or the recognised text to Google.
+        </p>
+        <p>
+          ML Kit does send Google metrics about how it performs and is used: device details (such as maker,
+          model and Android version), the app's package name and version, a per-installation identifier,
+          performance figures such as processing time, settings such as image format and size, event types
+          and error codes. Google uses them for diagnostics and usage analytics, to maintain and improve
+          ML Kit and to detect misuse. They are encrypted in transit. ML Kit may also contact Google for
+          fixes and updated models. See
+          <a href="https://developers.google.com/ml-kit/terms" target="_blank" rel="noopener">ML Kit's terms</a> and
+          <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's privacy policy</a>.
+        </p>
+      </section>
+
+      <section id="sharing">
+        <h2><span class="section-num">08</span>Data we share</h2>
+        <p>
+          TrenDoc adds no analytics or crash-reporting service of its own and has no advertising
+          network of its own. Apart from files you share yourself and Android backup, the data that
+          leaves your device is what's described in sections 5, 6 and 7 above, which passes between your
+          device and Google and is governed by Google's policies. The advertising ID is shared with
           Google AdMob for advertising; TrenDoc itself does not collect, store or sell it, and
           never shares your documents or photos with anyone.
         </p>
       </section>
 
       <section id="children">
-        <h2><span class="section-num">08</span>Children's privacy</h2>
+        <h2><span class="section-num">09</span>Children's privacy</h2>
         <p>
           TrenDoc is a general-audience utility app not directed at children, and it does
           not knowingly collect personal information from anyone. If you believe a child
           has provided personal information through the app, contact us using the details
-          in §11 and we'll address it.
+          in §12 and we'll address it.
         </p>
       </section>
 
       <section id="choices">
-        <h2><span class="section-num">09</span>Your choices</h2>
+        <h2><span class="section-num">10</span>Your choices</h2>
         <ul>
           <li><strong>Pause the ad banner</strong> for 1 day with the "Remove Ads" purchase, or for 2 hours by watching a rewarded video — no ads are requested during that time.</li>
           <li><strong>Change your ad consent</strong> (EEA/UK) at any time from <em>Appearance → Privacy options</em>.</li>
           <li><strong>Reset or delete your advertising ID</strong> at the OS level in <span class="mono">Settings → Privacy → Ads</span> on your Android device, independent of TrenDoc.</li>
-          <li><strong>Revoke a file's access</strong> at any time — since TrenDoc only ever holds a one-time SAF grant, there is nothing broader to revoke in Android's permission settings.</li>
+          <li><strong>Delete captures</strong> in Smart Capture, and remove entries from Recents.</li>
+          <li><strong>Remove file and folder access</strong> by clearing the app's storage or uninstalling. This also deletes your captures.</li>
         </ul>
       </section>
 
       <section id="changes">
-        <h2><span class="section-num">10</span>Changes to this policy</h2>
+        <h2><span class="section-num">11</span>Changes to this policy</h2>
         <p>
           If TrenDoc's data practices change — for example, if a future version adds a
           new feature that touches the network — this page will be updated and the
@@ -521,12 +543,12 @@
       </section>
 
       <section id="contact">
-        <h2><span class="section-num">11</span>Contact</h2>
+        <h2><span class="section-num">12</span>Contact</h2>
         <p>
           Questions about this policy or TrenDoc's data practices can be sent to:
         </p>
         <div class="callout">
-          <p><span class="mono">support@trenovasys.com</span></p>
+          <p><span class="mono">info@trenovasys.com</span></p>
         </div>
         <footer class="doc-footer">TrenDoc is an independent app; this policy is not affiliated with or endorsed by Google.</footer>
       </section>

@@ -8,8 +8,8 @@ page (step 9 of the build order — see the root [README.md](../README.md)).
 The short/full descriptions and feature graphic here don't lead with a feature list — they lead
 with "no pop-ups, no subscription, no account, nothing shared." That copy isn't aspirational: it
 was written after (1) auditing this codebase directly to confirm every one of those claims holds
-with zero exceptions (no `Dialog` anywhere in the app, entitlement state checked in exactly two
-places, both Billing product-type calls are `INAPP` never `SUBS`, zero third-party data sharing),
+(no promotional pop-ups, entitlement state checked in exactly two places, both Billing product-type
+calls are `INAPP` never `SUBS`; data is shared with Google for ads, and ML Kit sends Google metrics),
 and (2) reading real, high-vote-count user reviews on the three largest competitors in this
 category (Adobe Acrobat 500M+, Xodo 10M+, Foxit 10M+) — all three have their own users' top
 reviews complaining about exactly the pattern this copy calls out by name. If TrenDoc's behavior
@@ -27,6 +27,8 @@ this copy needs to be revisited before it's a lie rather than a fact.
 | `privacy-policy.html` | App content > Privacy policy (a public URL) | must be publicly reachable | Publish this file (e.g. as a Claude Artifact, or any static host) and paste its public URL into Play Console — see below |
 
 ## Screenshots
+
+These predate Scan Document and Smart Capture, so retake them before submitting.
 
 Captured on a Samsung Galaxy A32 from the 1.0.0 debug build (2026-09-27), 1080×2160: the status and
 navigation bars are cropped (Play's 2:1 aspect limit, and no personal notification icons), and
@@ -68,11 +70,10 @@ Both require `pip install Pillow`.
 `privacy-policy.html` is a self-contained, no-build static page — open it directly in a browser,
 or publish it anywhere that serves static HTML (a Claude Artifact, GitHub Pages, any static host).
 It documents, accurately, what the app actually does as of this commit: SAF-only file access (no
-files ever leave the device), what's stored locally (Appearance prefs, the "ads removed" flag),
-and the two third-party SDKs involved (Google AdMob, Google Play Billing). **Before publishing
-it for real**, replace the placeholder support address in its "Contact" section (search the file
-for `[email protected]`) with a real one you monitor — Play Console requires a reachable
-contact method on this page, not just an email address in the Console itself.
+files are uploaded by the app), what's stored locally (saved captures, Appearance preferences, recent files,
+the ad-free end time), and what the Google components send (AdMob, Play Billing, ML Kit). Check that the
+support address in its "Contact" section is one you monitor before publishing. Play Console requires a
+reachable contact method on this page, not just an email address in the Console itself.
 
 If the app's actual data practices change later (a new permission, a new SDK, an analytics
 addition), update this file's content and its "Effective" date to match — don't let it drift out

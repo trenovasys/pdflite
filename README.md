@@ -16,13 +16,15 @@ TrenDoc is a small, honest alternative: focused PDF tools that run on the device
 - Compress PDF
 - Image(s) → PDF, including camera capture, rotate and caption
 - PDF → Image(s), as separate files or one ZIP
+- Smart Capture: photograph or import pages and PDFs, read their text on the device, edit and search it, and save an
+  exact or a typed PDF copy
 - Fill PDF forms
 - Add text to any page, including scanned forms
 - Files and Recents tabs, appearance settings, first-launch introduction
 
 ## Positioning
 
-- **Offline-first:** documents are processed on the device and never uploaded. The network is used only for ads, consent and Google Play purchases
+- **Offline-first:** documents are processed on the device and never uploaded. The network is used only for ads, consent and Google Play purchases. The text recognition library also sends usage metrics to Google
 - **No watermark** on any output
 - **No account or sign-up**
 - **One banner ad, shown on every screen** except the introduction. No interstitials
@@ -45,7 +47,9 @@ TrenDoc is a small, honest alternative: focused PDF tools that run on the device
 | Image handling | Android `BitmapFactory`/`Bitmap` (built-in) |
 | Ads | Google AdMob (one banner, plus an optional rewarded video), with UMP consent |
 | Payments | Google Play Billing (consumable purchases: 1-day ad removal and donations) |
-| Testing | JUnit unit tests for the pure logic (`./gradlew testDebugUnitTest`): Split page ranges, the Recents list, ad-free window stacking, PDF error messages. No Compose UI tests yet. |
+| Text recognition | ML Kit, bundled in the app so that it works offline |
+| Background work | WorkManager, for reading captured pages |
+| Testing | JUnit unit tests for the pure logic (`./gradlew testDebugUnitTest`). No Compose UI tests yet. |
 | Min SDK | API 24 (Android 7.0) — raised from 21 by the 16 KB-compliant AdMob SDK line |
 | IDE | Android Studio (Quail 4 / 2026.1.4 or later stable) |
 
@@ -80,9 +84,9 @@ Details: [`docs/PLAY_RELEASE_FIX_PROMPT.md`](docs/PLAY_RELEASE_FIX_PROMPT.md) an
 
 ### Not built yet
 
-- OCR / searchable PDF (`docs/REQUIREMENTS.md`, section 9)
+- Smart file naming and a sensitive detail finder (see [`docs/SMART_CAPTURE_PLAN.md`](docs/SMART_CAPTURE_PLAN.md))
 - Proposals in [`docs/ON_DEVICE_AI_AND_TIER1_SPEC.md`](docs/ON_DEVICE_AI_AND_TIER1_SPEC.md), such as
-  encryption, signatures, scanning and redaction
+  encryption, signatures and redaction
 
 ## License
 

@@ -15,6 +15,7 @@ ump = "4.0.0"
 billingKtx = "9.2.1"
 mlkitDocumentScanner = "16.0.0"
 mlkitTextRecognition = "16.0.1"
+work = "2.12.0"
 junit = "4.13.2"
 orgJson = "20261213"
 androidxJunit = "1.3.0"
@@ -47,6 +48,7 @@ ump = { group = "com.google.android.ump", name = "user-messaging-platform", vers
 billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "billingKtx" }
 play-services-mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "mlkitDocumentScanner" }
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
+androidx-work-runtime = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }

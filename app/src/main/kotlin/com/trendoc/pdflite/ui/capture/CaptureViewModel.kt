@@ -9,16 +9,25 @@ import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.trendoc.pdflite.R
 import com.trendoc.pdflite.di.appContainer
 import com.trendoc.pdflite.documents.CaptureDocument
 import com.trendoc.pdflite.documents.CapturePage
 import com.trendoc.pdflite.documents.DocumentStore
 import com.trendoc.pdflite.documents.PageText
+import com.trendoc.pdflite.documents.ReadTextWorker
+import com.trendoc.pdflite.documents.readText
+import com.trendoc.pdflite.documents.readUpright
 import com.trendoc.pdflite.documents.defaultCaptureName
 import com.trendoc.pdflite.documents.fullFrameCorners
 import com.trendoc.pdflite.export.ExportPage
 import com.trendoc.pdflite.export.PdfStyle
+import com.trendoc.pdflite.export.cleanPages
 import com.trendoc.pdflite.export.writeCapturePdf
 import com.trendoc.pdflite.ocr.MlKitOcrEngine
 import com.trendoc.pdflite.ocr.OcrEngine
@@ -37,6 +46,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,6 +90,9 @@ class CaptureViewModel(
     private var readingJob: Job? = null
     private var searchJob: Job? = null
     private var importJob: Job? = null
+    private var watchJob: Job? = null
+    private var watchedId: String? = null
+    private val work = WorkManager.getInstance(application)
 
     private val _uiState = MutableStateFlow(CaptureUiState())
     val uiState: StateFlow<CaptureUiState> = _uiState.asStateFlow()
@@ -101,6 +114,7 @@ class CaptureViewModel(
             }
             val (documents, current, texts) = loaded
             _uiState.update { it.copy(documents = documents, current = current, texts = texts) }
+            watchReading(current?.id)
             search(_uiState.value.libraryQuery)
         }
     }
@@ -133,11 +147,48 @@ class CaptureViewModel(
     fun readText() {
         val document = _uiState.value.current ?: return
         if (readingJob?.isActive == true) return
-        _uiState.update { it.copy(errorMessage = null, readFailed = false) }
-        readingJob = viewModelScope.launch {
-            val failed = !readPages(document)
-            _uiState.update { it.copy(readFailed = failed) }
+        if (!store.hasRoom()) {
+            showError(R.string.capture_no_space)
+            return
         }
+        _uiState.update { it.copy(errorMessage = null, readFailed = false) }
+        val request = OneTimeWorkRequestBuilder<ReadTextWorker>()
+            .setInputData(workDataOf(ReadTextWorker.DOCUMENT to document.id))
+            .build()
+        work.enqueueUniqueWork(ReadTextWorker.workName(document.id), ExistingWorkPolicy.KEEP, request)
+    }
+
+    private fun watchReading(id: String?) {
+        if (id == watchedId) return
+        watchJob?.cancel()
+        watchedId = id
+        if (id == null) return
+        watchJob = viewModelScope.launch {
+            var running = false
+            work.getWorkInfosForUniqueWorkFlow(ReadTextWorker.workName(id)).collect { infos ->
+                val info = infos.lastOrNull() ?: return@collect
+                if (!info.state.isFinished) {
+                    running = true
+                    val page = info.progress.getInt(ReadTextWorker.PAGE, 1)
+                    _uiState.update { it.copy(readingPage = page) }
+                    loadTexts(id)
+                } else if (running) {
+                    running = false
+                    loadTexts(id)
+                    val failed = info.state == WorkInfo.State.FAILED ||
+                        info.outputData.getBoolean(ReadTextWorker.FAILED, false)
+                    _uiState.update { it.copy(readingPage = null, readFailed = failed) }
+                }
+            }
+        }
+    }
+
+    private suspend fun loadTexts(id: String) {
+        val (document, texts) = withContext(Dispatchers.IO) {
+            val document = store.load(id)
+            document to document?.pages.orEmpty().mapNotNull { page -> store.loadText(id, page.id)?.let { page.id to it } }.toMap()
+        }
+        _uiState.update { if (it.current?.id == id && document != null) it.copy(current = document, texts = texts) else it }
     }
 
     private suspend fun readPages(document: CaptureDocument): Boolean {
@@ -146,11 +197,17 @@ class CaptureViewModel(
             document.pages.forEachIndexed { index, page ->
                 if (page.id in _uiState.value.texts) return@forEachIndexed
                 _uiState.update { it.copy(readingPage = index + 1) }
-                val text = recognize(store.pageFile(document.id, page.id))
+                val (pageId, text) = withContext(Dispatchers.Default) {
+                    readUpright(ocrLazy.value, store, document.id, page)
+                }
+                if (pageId != page.id) {
+                    val turned = withContext(Dispatchers.IO) { store.load(document.id) }
+                    _uiState.update { if (it.current?.id == document.id) it.copy(current = turned) else it }
+                }
                 if (text == null) {
                     complete = false
-                } else if (withContext(Dispatchers.IO) { store.saveText(document.id, page.id, text) }) {
-                    _uiState.update { it.copy(texts = it.texts + (page.id to text)) }
+                } else if (withContext(Dispatchers.IO) { store.saveText(document.id, pageId, text) }) {
+                    _uiState.update { it.copy(texts = it.texts + (pageId to text)) }
                 }
             }
         } finally {
@@ -175,21 +232,59 @@ class CaptureViewModel(
         readingJob = viewModelScope.launch {
             var saved = false
             try {
-                val complete = readPages(document) && (style != PdfStyle.TYPED || addWordPositions(document))
+                var complete = readPages(document)
+                val latest = withContext(Dispatchers.IO) { store.load(document.id) } ?: document
+                if (style == PdfStyle.TYPED) complete = complete && addWordPositions(latest)
                 if (!complete && style == PdfStyle.TYPED) {
                     _uiState.update { it.copy(readFailed = true) }
                     return@launch
                 }
                 _uiState.update { it.copy(isBusy = true) }
                 val texts = _uiState.value.texts
-                val pages = document.pages.map { ExportPage(store.pageFile(document.id, it.id), texts[it.id]) }
-                saved = withContext(Dispatchers.IO) { writePdf(pages, style, destination) }
+                var pages = latest.pages.map { ExportPage(store.pageFile(latest.id, it.id), texts[it.id]) }
+                if (style == PdfStyle.CLEAN) {
+                    val cleaned = cleanScan(pages, cleanFolder)
+                    if (cleaned == null) {
+                        showError(R.string.capture_pdf_failed)
+                        return@launch
+                    }
+                    pages = cleaned
+                }
+                val layout = if (style == PdfStyle.TYPED) PdfStyle.TYPED else PdfStyle.EXACT
+                saved = withContext(Dispatchers.IO) { writePdf(pages, layout, destination) }
                 if (saved) onPdfSaved(destination, pages.size) else showError(R.string.capture_pdf_failed)
             } finally {
+                withContext(NonCancellable + Dispatchers.IO) { cleanFolder.deleteRecursively() }
+                _uiState.update { it.copy(readingPage = null) }
                 _uiState.update { it.copy(isBusy = false) }
                 if (!saved) discard(destination)
             }
         }
+    }
+
+    private val cleanFolder get() = File(getApplication<Application>().cacheDir, "clean_scan")
+
+    private suspend fun cleanScan(pages: List<ExportPage>, folder: File): List<ExportPage>? {
+        withContext(Dispatchers.IO) {
+            folder.deleteRecursively()
+            folder.mkdirs()
+        }
+        val cleaned = mutableListOf<ExportPage>()
+        pages.forEachIndexed { index, page ->
+            _uiState.update { it.copy(readingPage = index + 1) }
+            val files = try {
+                withContext(Dispatchers.Default) { cleanPages(page.image, page.text, folder, "page$index") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return null
+            } catch (e: OutOfMemoryError) {
+                return null
+            }
+            files.forEach { cleaned.add(ExportPage(it, recognize(it))) }
+        }
+        _uiState.update { it.copy(readingPage = null) }
+        return cleaned
     }
 
     private suspend fun addWordPositions(document: CaptureDocument): Boolean {
@@ -250,19 +345,18 @@ class CaptureViewModel(
 
     fun cancelReading() {
         readingJob?.cancel()
+        documentId?.let { work.cancelUniqueWork(ReadTextWorker.workName(it)) }
+        _uiState.update { it.copy(readingPage = null) }
     }
 
-    private suspend fun recognize(file: File): PageText? = try {
-        withContext(Dispatchers.Default) {
-            BitmapFactory.decodeFile(file.path)?.let { bitmap -> ocrLazy.value.read(bitmap) }
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
-    } catch (e: OutOfMemoryError) {
-        null
+    private fun leaveDocument() {
+        readingJob?.cancel()
+        watchReading(null)
+        _uiState.update { it.copy(readingPage = null, readFailed = false) }
     }
+
+    private suspend fun recognize(file: File): PageText? =
+        withContext(Dispatchers.Default) { readText(ocrLazy.value, file) }
 
     override fun onCleared() {
         super.onCleared()
@@ -279,6 +373,10 @@ class CaptureViewModel(
 
     fun onPdfPicked(source: Uri?) {
         if (source == null || _uiState.value.isBusy || importJob?.isActive == true) return
+        if (!store.hasRoom()) {
+            showError(R.string.capture_no_space)
+            return
+        }
         _uiState.update { it.copy(isBusy = true, errorMessage = null) }
         importJob = viewModelScope.launch {
             var imported = false
@@ -301,6 +399,10 @@ class CaptureViewModel(
             descriptor.use {
                 PdfRenderer(descriptor).use { renderer ->
                     for (index in 0 until renderer.pageCount) {
+                        if (!store.hasRoom()) {
+                            showError(R.string.capture_no_space)
+                            break
+                        }
                         _uiState.update { it.copy(importing = index + 1 to renderer.pageCount) }
                         val saved = withContext(Dispatchers.IO) {
                             val image = renderer.openPage(index).use { page ->
@@ -330,7 +432,7 @@ class CaptureViewModel(
 
     fun openDocument(id: String) {
         cancelImport()
-        cancelReading()
+        leaveDocument()
         savedState[DOCUMENT_KEY] = id
         _uiState.update { it.copy(errorMessage = null) }
         refresh()
@@ -338,7 +440,7 @@ class CaptureViewModel(
 
     fun closeDocument() {
         cancelImport()
-        cancelReading()
+        leaveDocument()
         savedState[DOCUMENT_KEY] = null
         _uiState.update { it.copy(current = null, texts = emptyMap(), errorMessage = null) }
         refresh()
@@ -381,6 +483,10 @@ class CaptureViewModel(
 
     fun onImagesPicked(images: List<Uri>) {
         if (images.isEmpty() || _uiState.value.isBusy) return
+        if (!store.hasRoom()) {
+            showError(R.string.capture_no_space)
+            return
+        }
         _uiState.update { it.copy(isBusy = true, errorMessage = null) }
         viewModelScope.launch {
             var failed = 0
@@ -457,6 +563,10 @@ class CaptureViewModel(
     fun onCropConfirmed(corners: List<CropPoint>, brightness: Float) {
         val image = _uiState.value.cropImage ?: return
         if (_uiState.value.isBusy) return
+        if (!store.hasRoom()) {
+            showError(R.string.capture_no_space)
+            return
+        }
         val target: String? = savedState[TARGET_KEY]
         val enhancement = _uiState.value.cropEnhancement
         _uiState.update { it.copy(isBusy = true) }
@@ -488,6 +598,7 @@ class CaptureViewModel(
     fun deleteDocument() {
         cancelImport()
         cancelReading()
+        watchReading(null)
         val id = documentId ?: return
         savedState[DOCUMENT_KEY] = null
         _uiState.update { it.copy(current = null) }
