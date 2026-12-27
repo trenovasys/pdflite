@@ -1,6 +1,7 @@
 package com.trendoc.pdflite.documents
 
 import com.trendoc.pdflite.ui.scan.CropPoint
+import com.trendoc.pdflite.ui.scan.Enhancement
 import java.io.File
 import java.util.UUID
 import org.json.JSONArray
@@ -199,7 +200,15 @@ class DocumentStore(private val root: File) {
         document.pages.forEach { page ->
             val corners = JSONArray()
             page.corners.forEach { corners.put(it.x.toDouble()).put(it.y.toDouble()) }
-            pages.put(JSONObject().put("id", page.id).put("corners", corners).put("brightness", page.brightness.toDouble()))
+            pages.put(
+                JSONObject()
+                    .put("id", page.id)
+                    .put("corners", corners)
+                    .put("brightness", page.brightness.toDouble())
+                    .put("grayscale", page.enhancement.grayscale)
+                    .put("contrast", page.enhancement.contrast)
+                    .put("sharpen", page.enhancement.sharpen)
+            )
         }
         val json = JSONObject().put("name", document.name).put("createdAt", document.createdAt).put("pages", pages)
         writeAtomically(File(directory, MANIFEST), json.toString())
@@ -228,7 +237,12 @@ class DocumentStore(private val root: File) {
                     corners = (0 until corners.length() / 2).map {
                         CropPoint(corners.getDouble(it * 2).toFloat(), corners.getDouble(it * 2 + 1).toFloat())
                     },
-                    brightness = page.getDouble("brightness").toFloat()
+                    brightness = page.getDouble("brightness").toFloat(),
+                    enhancement = Enhancement(
+                        grayscale = page.optBoolean("grayscale"),
+                        contrast = page.optBoolean("contrast"),
+                        sharpen = page.optBoolean("sharpen")
+                    )
                 )
             }
         )

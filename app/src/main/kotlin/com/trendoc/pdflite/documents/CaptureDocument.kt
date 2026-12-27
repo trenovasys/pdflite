@@ -1,6 +1,7 @@
 package com.trendoc.pdflite.documents
 
 import com.trendoc.pdflite.ui.scan.CropPoint
+import com.trendoc.pdflite.ui.scan.Enhancement
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -9,7 +10,8 @@ import java.util.TimeZone
 data class CapturePage(
     val id: String,
     val corners: List<CropPoint>,
-    val brightness: Float
+    val brightness: Float,
+    val enhancement: Enhancement = Enhancement()
 )
 
 data class CaptureDocument(

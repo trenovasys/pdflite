@@ -381,6 +381,13 @@
     <string name="capture_new_photo">New capture with camera</string>
     <string name="capture_add_photo">Add page with camera</string>
     <string name="capture_import">Import images</string>
+    <string name="capture_import_pdf">Import PDF</string>
+    <string name="capture_importing">Importing page %1$d of %2$d</string>
+    <string name="capture_import_pdf_failed">That PDF could not be imported. It may be damaged or password protected.</string>
+    <string name="crop_find_edges">Find page edges</string>
+    <string name="crop_grayscale">Grayscale</string>
+    <string name="crop_contrast">Contrast</string>
+    <string name="crop_sharpen">Sharpen</string>
     <string name="capture_import_failed">Some images could not be imported.</string>
     <string name="capture_saved">Saved captures</string>
     <string name="capture_storage_note">Saved on this device. Uninstalling TrenDoc deletes your captures.</string>
@@ -423,6 +430,6 @@
     <string name="capture_pdf_exact">Exact copy</string>
     <string name="capture_pdf_exact_detail">Looks like your page, with text you can search and copy.</string>
     <string name="capture_pdf_typed">Typed copy</string>
-    <string name="capture_pdf_typed_detail">Typed text on a white page with bullets and table lines. Pictures are left out, so check it for mistakes.</string>
+    <string name="capture_pdf_typed_detail">Typed text with the page colours, bullets and table lines. Pictures turn blurry, so check it for mistakes.</string>
     <string name="capture_pdf_failed">The PDF could not be saved.</string>
 </resources>

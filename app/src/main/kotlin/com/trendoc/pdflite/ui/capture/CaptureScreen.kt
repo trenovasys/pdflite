@@ -156,6 +156,10 @@ fun CaptureScreen(
         viewModel.onImagesPicked(uris)
     }
 
+    val pdfImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        viewModel.onPdfPicked(it)
+    }
+
     val pdfLauncher = rememberLauncherForActivityResult(SafFileUtils.createDocument) { viewModel.exportPdf(it) }
     var choosingPdf by rememberSaveable { mutableStateOf(false) }
 
@@ -174,7 +178,10 @@ fun CaptureScreen(
             onCancel = viewModel::onCropCancelled,
             onConfirm = viewModel::onCropConfirmed,
             initialCorners = uiState.cropCorners,
-            initialBrightness = uiState.cropBrightness
+            initialBrightness = uiState.cropBrightness,
+            detectedCorners = uiState.cropDetected,
+            enhancement = uiState.cropEnhancement,
+            onEnhancement = viewModel::onEnhancement
         )
         return
     }
@@ -233,7 +240,18 @@ fun CaptureScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 uiState.errorMessage?.let { ErrorCard(message = it, onRetry = { takePhoto(null) }) }
-                if (uiState.isBusy) {
+                val importing = uiState.importing
+                if (importing != null) {
+                    Text(
+                        stringResource(R.string.capture_importing, importing.first, importing.second),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    LinearProgressIndicator(
+                        progress = { (importing.first - 1f) / importing.second.coerceAtLeast(1) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.scan_crop_cancel)) }
+                } else if (uiState.isBusy) {
                     CircularProgressIndicator()
                     Text(stringResource(R.string.common_processing), style = MaterialTheme.typography.bodySmall)
                 } else {
@@ -243,6 +261,12 @@ fun CaptureScreen(
                     )
                     OutlinedButton(onClick = { importLauncher.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.capture_import))
+                    }
+                    OutlinedButton(
+                        onClick = { pdfImportLauncher.launch(arrayOf("application/pdf")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.capture_import_pdf))
                     }
                 }
             }

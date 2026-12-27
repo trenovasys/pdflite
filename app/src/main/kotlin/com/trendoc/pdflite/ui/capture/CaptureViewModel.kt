@@ -3,6 +3,7 @@ package com.trendoc.pdflite.ui.capture
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
@@ -22,12 +23,16 @@ import com.trendoc.pdflite.export.writeCapturePdf
 import com.trendoc.pdflite.ocr.MlKitOcrEngine
 import com.trendoc.pdflite.ocr.OcrEngine
 import com.trendoc.pdflite.ui.scan.CropPoint
+import com.trendoc.pdflite.ui.scan.Enhancement
 import com.trendoc.pdflite.ui.scan.decodePhoto
 import com.trendoc.pdflite.ui.scan.defaultCropCorners
+import com.trendoc.pdflite.ui.scan.detectPageCorners
 import com.trendoc.pdflite.ui.scan.rotateBitmap
 import com.trendoc.pdflite.ui.scan.writeCroppedPage
 import com.trendoc.pdflite.util.CameraCaptureUtils
 import com.trendoc.pdflite.util.SafFileUtils
+import com.trendoc.pdflite.util.fitPageSize
+import com.trendoc.pdflite.util.renderPageBitmap
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +48,7 @@ private const val DOCUMENT_KEY = "documentId"
 private const val TARGET_KEY = "targetPageId"
 private const val KEY_PDF_STYLE = "pdfStyle"
 private const val ORIGINAL_QUALITY = 95
+private const val IMPORT_SIDE = 2500
 
 data class CaptureUiState(
     val documents: List<CaptureDocument> = emptyList(),
@@ -55,6 +61,9 @@ data class CaptureUiState(
     val cropImage: Bitmap? = null,
     val cropCorners: List<CropPoint> = defaultCropCorners,
     val cropBrightness: Float? = null,
+    val cropDetected: List<CropPoint>? = null,
+    val cropEnhancement: Enhancement = Enhancement(),
+    val importing: Pair<Int, Int>? = null,
     val isBusy: Boolean = false,
     val errorMessage: String? = null,
     val savedPdfUri: Uri? = null,
@@ -70,6 +79,7 @@ class CaptureViewModel(
     private val ocrLazy: Lazy<OcrEngine> = lazy { MlKitOcrEngine() }
     private var readingJob: Job? = null
     private var searchJob: Job? = null
+    private var importJob: Job? = null
 
     private val _uiState = MutableStateFlow(CaptureUiState())
     val uiState: StateFlow<CaptureUiState> = _uiState.asStateFlow()
@@ -263,7 +273,63 @@ class CaptureViewModel(
 
     fun pageFile(documentId: String, pageId: String) = store.pageFile(documentId, pageId)
 
+    fun cancelImport() {
+        importJob?.cancel()
+    }
+
+    fun onPdfPicked(source: Uri?) {
+        if (source == null || _uiState.value.isBusy || importJob?.isActive == true) return
+        _uiState.update { it.copy(isBusy = true, errorMessage = null) }
+        importJob = viewModelScope.launch {
+            var imported = false
+            try {
+                imported = importPdf(source)
+                if (!imported) showError(R.string.capture_import_pdf_failed)
+            } finally {
+                _uiState.update { it.copy(isBusy = false, importing = null) }
+                refresh()
+            }
+        }
+    }
+
+    private suspend fun importPdf(source: Uri): Boolean {
+        var openId = documentId
+        return try {
+            val descriptor = withContext(Dispatchers.IO) {
+                SafFileUtils.openFileDescriptor(getApplication(), source)
+            } ?: return false
+            descriptor.use {
+                PdfRenderer(descriptor).use { renderer ->
+                    for (index in 0 until renderer.pageCount) {
+                        _uiState.update { it.copy(importing = index + 1 to renderer.pageCount) }
+                        val saved = withContext(Dispatchers.IO) {
+                            val image = renderer.openPage(index).use { page ->
+                                val (width, height) = fitPageSize(page.width, page.height, IMPORT_SIDE, IMPORT_SIDE)
+                                renderPageBitmap(page, width, height)
+                            }
+                            savePage(openId, image, fullFrameCorners, 0f, null)
+                                .also { id -> if (id != null) openId = id }
+                                .also { image.recycle() }
+                        }
+                        if (saved == null) return false
+                        savedState[DOCUMENT_KEY] = saved
+                        refresh()
+                    }
+                    renderer.pageCount > 0
+                }
+            }
+        } catch (e: CancellationException) {
+            savedState[DOCUMENT_KEY] = openId
+            throw e
+        } catch (e: Exception) {
+            false
+        } catch (e: OutOfMemoryError) {
+            false
+        }
+    }
+
     fun openDocument(id: String) {
+        cancelImport()
         cancelReading()
         savedState[DOCUMENT_KEY] = id
         _uiState.update { it.copy(errorMessage = null) }
@@ -271,6 +337,7 @@ class CaptureViewModel(
     }
 
     fun closeDocument() {
+        cancelImport()
         cancelReading()
         savedState[DOCUMENT_KEY] = null
         _uiState.update { it.copy(current = null, texts = emptyMap(), errorMessage = null) }
@@ -297,8 +364,16 @@ class CaptureViewModel(
                     CameraCaptureUtils.deleteIfCapture(context, photo)
                 }
             }
+            val detected = image?.let { detect(it) }
             _uiState.update {
-                it.copy(isBusy = false, cropImage = image, cropCorners = defaultCropCorners, cropBrightness = null)
+                it.copy(
+                    isBusy = false,
+                    cropImage = image,
+                    cropCorners = detected ?: defaultCropCorners,
+                    cropDetected = detected,
+                    cropBrightness = null,
+                    cropEnhancement = Enhancement()
+                )
             }
             if (image == null) showError(R.string.scan_photo_failed)
         }
@@ -329,8 +404,16 @@ class CaptureViewModel(
         _uiState.update { it.copy(isBusy = true, errorMessage = null) }
         viewModelScope.launch {
             val image = withContext(Dispatchers.IO) { decode(Uri.fromFile(store.originalFile(id, page.id))) }
+            val detected = image?.let { detect(it) }
             _uiState.update {
-                it.copy(isBusy = false, cropImage = image, cropCorners = page.corners, cropBrightness = page.brightness)
+                it.copy(
+                    isBusy = false,
+                    cropImage = image,
+                    cropCorners = page.corners,
+                    cropDetected = detected,
+                    cropBrightness = page.brightness,
+                    cropEnhancement = page.enhancement
+                )
             }
             if (image == null) showError(R.string.scan_photo_failed)
         }
@@ -338,7 +421,32 @@ class CaptureViewModel(
 
     fun onCropRotate() {
         val image = _uiState.value.cropImage ?: return
-        _uiState.update { it.copy(cropImage = rotateBitmap(image, 90), cropCorners = defaultCropCorners) }
+        if (_uiState.value.isBusy) return
+        _uiState.update { it.copy(isBusy = true) }
+        viewModelScope.launch {
+            val rotated = withContext(Dispatchers.Default) { rotateBitmap(image, 90) }
+            val detected = detect(rotated)
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    cropImage = rotated,
+                    cropCorners = detected ?: defaultCropCorners,
+                    cropDetected = detected
+                )
+            }
+        }
+    }
+
+    fun onEnhancement(enhancement: Enhancement) {
+        _uiState.update { it.copy(cropEnhancement = enhancement) }
+    }
+
+    private suspend fun detect(image: Bitmap): List<CropPoint>? = withContext(Dispatchers.Default) {
+        try {
+            detectPageCorners(image)
+        } catch (e: OutOfMemoryError) {
+            null
+        }
     }
 
     fun onCropCancelled() {
@@ -350,10 +458,11 @@ class CaptureViewModel(
         val image = _uiState.value.cropImage ?: return
         if (_uiState.value.isBusy) return
         val target: String? = savedState[TARGET_KEY]
+        val enhancement = _uiState.value.cropEnhancement
         _uiState.update { it.copy(isBusy = true) }
         viewModelScope.launch {
             val openId = documentId
-            val saved = withContext(Dispatchers.IO) { savePage(openId, image, corners, brightness, target) }
+            val saved = withContext(Dispatchers.IO) { savePage(openId, image, corners, brightness, target, enhancement) }
             if (saved != null) savedState[DOCUMENT_KEY] = saved
             savedState[TARGET_KEY] = null
             _uiState.update { it.copy(isBusy = false, cropImage = null) }
@@ -377,6 +486,7 @@ class CaptureViewModel(
     }
 
     fun deleteDocument() {
+        cancelImport()
         cancelReading()
         val id = documentId ?: return
         savedState[DOCUMENT_KEY] = null
@@ -412,7 +522,8 @@ class CaptureViewModel(
         image: Bitmap,
         corners: List<CropPoint>,
         brightness: Float,
-        replacing: String?
+        replacing: String?,
+        enhancement: Enhancement = Enhancement()
     ): String? {
         val existing = openId?.let(store::load)
         val now = System.currentTimeMillis()
@@ -421,8 +532,8 @@ class CaptureViewModel(
         val original = store.originalFile(document.id, pageId)
         val saved = try {
             original.outputStream().use { check(image.compress(Bitmap.CompressFormat.JPEG, ORIGINAL_QUALITY, it)) }
-            writeCroppedPage(image, corners, brightness, store.pageFile(document.id, pageId))
-            val page = CapturePage(pageId, corners, brightness)
+            writeCroppedPage(image, corners, brightness, store.pageFile(document.id, pageId), enhancement)
+            val page = CapturePage(pageId, corners, brightness, enhancement)
             val updated = if (replacing == null) {
                 store.addPage(document.id, page)
             } else {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -55,12 +56,17 @@ fun CropEditor(
     onCancel: () -> Unit,
     onConfirm: (List<CropPoint>, Float) -> Unit,
     initialCorners: List<CropPoint> = defaultCropCorners,
-    initialBrightness: Float? = null
+    initialBrightness: Float? = null,
+    detectedCorners: List<CropPoint>? = null,
+    enhancement: Enhancement? = null,
+    onEnhancement: (Enhancement) -> Unit = {}
 ) {
     var corners by remember(image) { mutableStateOf(initialCorners) }
     val source = remember(image) { CropPreview(image) }
     var brightness by remember(image) { mutableFloatStateOf(initialBrightness ?: source.suggestedLevel) }
-    val preview = remember(source, brightness) { source.render(brightness).asImageBitmap() }
+    val preview = remember(source, brightness, enhancement) {
+        source.render(brightness, enhancement ?: Enhancement()).asImageBitmap()
+    }
     val accent = MaterialTheme.colorScheme.primary
     val valid = isConvexQuad(corners)
 
@@ -124,6 +130,33 @@ fun CropEditor(
             ) {
                 Text(stringResource(R.string.scan_brightness), style = MaterialTheme.typography.bodyMedium)
                 Slider(value = brightness, onValueChange = { brightness = it }, enabled = !isBusy, modifier = Modifier.weight(1f))
+            }
+            if (enhancement != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = enhancement.grayscale,
+                        onClick = { onEnhancement(enhancement.copy(grayscale = !enhancement.grayscale)) },
+                        enabled = !isBusy,
+                        label = { Text(stringResource(R.string.crop_grayscale)) }
+                    )
+                    FilterChip(
+                        selected = enhancement.contrast,
+                        onClick = { onEnhancement(enhancement.copy(contrast = !enhancement.contrast)) },
+                        enabled = !isBusy,
+                        label = { Text(stringResource(R.string.crop_contrast)) }
+                    )
+                    FilterChip(
+                        selected = enhancement.sharpen,
+                        onClick = { onEnhancement(enhancement.copy(sharpen = !enhancement.sharpen)) },
+                        enabled = !isBusy,
+                        label = { Text(stringResource(R.string.crop_sharpen)) }
+                    )
+                }
+            }
+            if (detectedCorners != null) {
+                TextButton(onClick = { corners = detectedCorners }, enabled = !isBusy && corners != detectedCorners) {
+                    Text(stringResource(R.string.crop_find_edges))
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onCancel, enabled = !isBusy) { Text(stringResource(R.string.scan_crop_cancel)) }
