@@ -26,6 +26,30 @@ class ReadsClearlyTest {
     }
 
     @Test
+    fun fragmentedCharacterRecognitionIsRejectedEvenWithHighConfidence() {
+        val fragmented = PageText(
+            listOf(TextBlock(listOf(TextLine(
+                "T h i s i s a b a d l y s p l i t s e n t e n c e",
+                0.98f,
+                TextBox(0.1f, 0.1f, 0.9f, 0.15f)
+            ))))
+        )
+        assertFalse(readsClearly(fragmented))
+    }
+
+    @Test
+    fun normalSentenceWithHighConfidenceRemainsEligible() {
+        val readable = PageText(
+            listOf(TextBlock(listOf(TextLine(
+                "Energy transfers from one object to another object.",
+                0.96f,
+                TextBox(0.1f, 0.1f, 0.9f, 0.15f)
+            ))))
+        )
+        assertTrue(readsClearly(readable))
+    }
+
+    @Test
     fun correctedTextIsAlwaysTyped() {
         assertTrue(readsClearly(page(0.5f, edited = "Energy transfers")))
     }
