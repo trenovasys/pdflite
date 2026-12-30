@@ -635,10 +635,7 @@ private fun ReadControls(
     onView: () -> Unit,
     onSavePdf: () -> Unit
 ) {
-    val reviewPages = document.pages.mapIndexedNotNull { index, page ->
-        val text = uiState.texts[page.id]
-        if (text != null && !readsClearly(text)) index + 1 else null
-    }
+    val reviewPages = pagesNeedingTypedReview(document.pages, uiState.texts)
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
