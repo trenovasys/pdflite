@@ -1,5 +1,6 @@
 package com.trendoc.pdflite.export
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -26,27 +27,80 @@ private const val MIN_STRETCH = 0.8f
 private const val MAX_STRETCH = 1.2f
 private const val ANALYSIS_WIDTH = 1000
 private const val RULE_WIDTH = 0.6f
+private const val SURE_TEXT = 0.5f
+private const val CLEAR_PAGE = 0.75f
+private const val PICTURE_QUALITY = 0.9f
+private const val TEXT_DROP = 0.3f
+private const val BULLET_GAP = 0.6f
+private const val BULLET_SIZE = 0.14f
+
+fun readsClearly(text: PageText?): Boolean {
+    if (text?.edited != null) return true
+    val lines = text?.blocks.orEmpty().flatMap { it.lines }
+    val letters = lines.sumOf { it.text.length }
+    if (letters == 0) return false
+    return lines.sumOf { (it.confidence * it.text.length).toDouble() } / letters >= CLEAR_PAGE
+}
 
 fun writeCapturePdf(pages: List<ExportPage>, style: PdfStyle, out: OutputStream) {
     PDDocument(MemoryUsageSetting.setupTempFileOnly()).use { document ->
         pages.forEach { source ->
             val image = source.image.inputStream().use { JPEGFactory.createFromStream(document, it) }
             val (width, height) = scanPageSize(image.width, image.height)
+            val drawn = if (style == PdfStyle.TYPED && !readsClearly(source.text)) PdfStyle.EXACT else style
             val page = PDPage(PDRectangle(width, height))
             document.addPage(page)
             PDPageContentStream(document, page).use { content ->
-                if (style == PdfStyle.EXACT) content.drawImage(image, 0f, 0f, width, height)
+                if (drawn == PdfStyle.EXACT) content.drawImage(image, 0f, 0f, width, height)
                 val lines = source.text?.placedLines().orEmpty()
-                if (style == PdfStyle.EXACT) {
-                    lines.forEach { content.write(it.text, placeLine(it.line, width, height), PDType1Font.HELVETICA, style) }
+                if (drawn == PdfStyle.EXACT) {
+                    lines.forEach { content.write(it.text, placeLine(it.line, width, height), PDType1Font.HELVETICA, drawn) }
                 } else {
                     val colors = colorImage(source.image)
-                    content.writeTyped(lines, colors, grayOf(colors), width, height)
+                    val pictures = findPictures(colors, source.text?.readBoxes().orEmpty())
+                    content.writeTyped(lines, colors, grayOf(colors), width, height, pictures)
+                    content.drawPictures(document, source.image, pictures, width, height)
                 }
             }
         }
         document.save(out)
     }
+}
+
+private fun PageText.readBoxes(): List<TextBox> = blocks.flatMap { block ->
+    block.lines.filter { it.confidence >= SURE_TEXT }.map { it.box }
+}
+
+private fun PDPageContentStream.drawPictures(
+    document: PDDocument,
+    file: File,
+    pictures: List<TextBox>,
+    width: Float,
+    height: Float
+) {
+    if (pictures.isEmpty()) return
+    val page = checkNotNull(BitmapFactory.decodeFile(file.path))
+    pictures.forEach {
+        val left = (it.left * page.width).toInt()
+        val top = (it.top * page.height).toInt()
+        val crop = Bitmap.createBitmap(
+            page,
+            left,
+            top,
+            ((it.right * page.width).toInt() - left).coerceIn(1, page.width - left),
+            ((it.bottom * page.height).toInt() - top).coerceIn(1, page.height - top)
+        )
+        val image = JPEGFactory.createFromImage(document, crop, PICTURE_QUALITY)
+        drawImage(
+            image,
+            it.left * width,
+            height - it.bottom * height,
+            (it.right - it.left) * width,
+            (it.bottom - it.top) * height
+        )
+        if (crop !== page) crop.recycle()
+    }
+    page.recycle()
 }
 
 private fun colorImage(file: File): ColorImage {
@@ -71,79 +125,67 @@ private fun PDPageContentStream.writeTyped(
     colors: ColorImage,
     image: GrayImage,
     width: Float,
-    height: Float
+    height: Float,
+    pictures: List<TextBox>
 ) {
-    val paper = paperLuma(colors)
-    backgroundTiles(colors).forEach {
+    val page = typePage(lines, colors, pictures)
+    page.panels.forEach {
         fillColor(it.color)
         addRect(
-            it.left.toFloat() / colors.width * width,
-            height - (it.top + it.height).toFloat() / colors.height * height,
-            it.width.toFloat() / colors.width * width,
-            it.height.toFloat() / colors.height * height
+            it.box.left * width,
+            height - it.box.bottom * height,
+            (it.box.right - it.box.left) * width,
+            (it.box.bottom - it.box.top) * height
         )
         fill()
     }
-    fun cover(box: TextBox, color: Int) {
-        if (color == WHITE) return
-        fillColor(color)
-        addRect(box.left * width, height - box.bottom * height, (box.right - box.left) * width, (box.bottom - box.top) * height)
-        fill()
-    }
-    val darkAreas = lines.map { it.line.box }.filter { isOnDarkBackground(image, it) }.map { darkArea(image, it) }
-    darkAreas.forEach { cover(it, boxColor(colors, it, paper)) }
-    lines.forEach { cover(it.line.box, surroundColor(colors, it.line.box, paper)) }
     setLineWidth(RULE_WIDTH)
-
-    val rules = findTableRules(image).filterNot { rule ->
-        isEdgeOfDarkArea(image, rule) || darkAreas.any { isInside(image, rule, it) }
-    }
-    val pageRules = rules.map {
-        Rule(
-            it.startX / image.width * width,
-            height - it.startY / image.height * height,
-            it.endX / image.width * width,
-            height - it.endY / image.height * height
-        )
-    }
+    val pageRules = findTableRules(image)
+        .filterNot { isEdgeOfDarkArea(image, it) || pictures.any { picture -> isInside(image, it, picture) } }
+        .map {
+            Rule(
+                it.startX / image.width * width,
+                height - it.startY / image.height * height,
+                it.endX / image.width * width,
+                height - it.endY / image.height * height
+            )
+        }
     pageRules.forEach {
         moveTo(it.startX, it.startY)
         lineTo(it.endX, it.endY)
         stroke()
     }
-    val bullets = alignedBullets(findBullets(image, lines.map { it.line }))
-    val weights = lines.map { strokeWeight(image, it.line) }
+    lines.filter { isInPicture(it.line.box, pictures) }.forEach {
+        write(it.text, placeLine(it.line, width, height), PDType1Font.HELVETICA, PdfStyle.EXACT)
+    }
+
+    val bullets = alignedBullets(findBullets(image, page.lines.map { it.placed.line }))
+    val weights = page.lines.map { strokeWeight(image, it.placed.line) }
     val usualWeight = weights.filter { it > 0f }.sorted().let { if (it.isEmpty()) 0f else it[(it.size - 1) / 2] }
-    val heights = lines.map { placeLine(it.line, width, height).size * tailCorrection(it.text) }.sorted()
-    val usual = if (heights.isEmpty()) 0f else heights[(heights.size - 1) / 2]
-    lines.forEachIndexed { index, placed ->
-        val bullet = bullets[placed.line]
-        val bold = placed.heading || isHeavy(image, placed.line, weights[index], usualWeight)
-        val box = placed.line.box
-        val behind = surroundColor(colors, box, paper)
-        var text = placed.text
-        fillColor(inkColor(colors, box, behind))
+    page.lines.forEachIndexed { index, line ->
+        val bullet = bullets[line.placed.line]
+        val bold = line.heading || line.placed.heading || isHeavy(image, line.placed.line, weights[index], usualWeight)
+        val font: PDFont = if (bold) PDType1Font.HELVETICA_BOLD else PDType1Font.HELVETICA
+        var text = line.placed.text
+        val size = line.size * height
+        val middle = height - line.middle * height
+        fillColor(line.ink)
         if (bullet != null) {
-            dot(bullet.x * width, height - bullet.y * height, bullet.radius * width)
+            dot(line.left * width - size * BULLET_GAP, middle, size * BULLET_SIZE)
             text = text.trimStart('•', '·', '-', ' ')
         }
-        if (bullet == null && text.length > 1 && text[0] == '-' && text[1].isLetter()) text = "• " + text.drop(1)
-
-        val font: PDFont = if (bold) PDType1Font.HELVETICA_BOLD else PDType1Font.HELVETICA
-        val natural = font.getStringWidth(printable(text, font)) / 1000f
+        val natural = font.getStringWidth(printable(text, font)) / 1000f * size
         if (natural <= 0f) return@forEachIndexed
-        val at = placeLine(placed.line, width, height)
-        val size = minOf(matchedSize(at.size, usual, placed.text), widestSize(natural, at.length, placed.text))
-        if (text == placed.line.text) {
-            val middle = height - (placed.line.box.top + placed.line.box.bottom) / 2 * height
-            val edges = columnEdges(pageRules, middle).map { it / width }
-            wordLines(placed.line, edges).forEach { word ->
+        val at = LinePlacement(line.left * width, middle - size * TEXT_DROP, natural, size, 1f, 0f)
+        val edges = columnEdges(pageRules, middle).map { it / width }
+        val words = if (text == line.placed.line.text) wordLines(line.placed.line, edges) else emptyList()
+        if (words.size > 1) {
+            words.forEach { word ->
                 val fitted = fitInCell(placeLine(word, width, height).copy(size = size), pageRules)
                 write(word.text.trim('|', ' '), fitted.at, font, PdfStyle.TYPED, fitted.maxLength)
             }
         } else {
-            val fitted = fitInCell(at.copy(size = size), pageRules)
-            write(text, fitted.at, font, PdfStyle.TYPED, fitted.maxLength)
+            write(text, at, font, PdfStyle.TYPED, (line.right - line.left) * width)
         }
     }
 }
@@ -179,7 +221,7 @@ private fun PDPageContentStream.write(
 
     beginText()
     setFont(font, size)
-    if (style == PdfStyle.EXACT) setRenderingMode(RenderingMode.NEITHER)
+    setRenderingMode(if (style == PdfStyle.EXACT) RenderingMode.NEITHER else RenderingMode.FILL)
     setTextMatrix(Matrix(at.cos * stretch, -at.sin * stretch, at.sin, at.cos, at.x, at.y))
     showText(text)
     endText()

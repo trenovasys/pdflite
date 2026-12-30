@@ -36,8 +36,7 @@ data class PageText(val blocks: List<TextBlock>, val edited: String? = null, val
         return correctedLines(words, corrected.splitWords()).mapIndexed { index, text -> lines[index].copy(text = text) }
     }
 
-    fun uncertainRanges(threshold: Float): List<IntRange> {
-        if (edited != null) return emptyList()
+    fun uncertainRanges(threshold: Float, current: String = text): List<IntRange> {
         val ranges = mutableListOf<IntRange>()
         layout.spans.forEach { (line, range) ->
             if (line.words.isEmpty()) {
@@ -45,7 +44,7 @@ data class PageText(val blocks: List<TextBlock>, val edited: String? = null, val
             } else {
                 var from = range.first
                 line.words.forEach { word ->
-                    val at = text.indexOf(word.text, from)
+                    val at = recognized.indexOf(word.text, from)
                     if (at >= 0 && word.text.isNotEmpty() && at + word.text.length <= range.last + 1) {
                         if (word.confidence < threshold) ranges.add(at until at + word.text.length)
                         from = at + word.text.length
@@ -53,8 +52,44 @@ data class PageText(val blocks: List<TextBlock>, val edited: String? = null, val
                 }
             }
         }
-        return ranges
+        return if (current == recognized) ranges else carriedOver(ranges, recognized, current)
     }
+}
+
+private fun carriedOver(ranges: List<IntRange>, before: String, after: String): List<IntRange> {
+    val old = Regex("\\S+").findAll(before).toList()
+    val new = Regex("\\S+").findAll(after).toList()
+    val common = Array(old.size + 1) { IntArray(new.size + 1) }
+    for (i in old.indices.reversed()) {
+        for (j in new.indices.reversed()) {
+            common[i][j] = if (old[i].value == new[j].value) {
+                common[i + 1][j + 1] + 1
+            } else {
+                maxOf(common[i + 1][j], common[i][j + 1])
+            }
+        }
+    }
+    val carried = mutableListOf<IntRange>()
+    var i = 0
+    var j = 0
+    while (i < old.size && j < new.size) {
+        if (old[i].value == new[j].value) {
+            val word = old[i].range
+            val shift = new[j].range.first - word.first
+            ranges.forEach { range ->
+                val first = maxOf(range.first, word.first)
+                val last = minOf(range.last, word.last)
+                if (first <= last) carried.add(first + shift..last + shift)
+            }
+            i++
+            j++
+        } else if (common[i + 1][j] >= common[i][j + 1]) {
+            i++
+        } else {
+            j++
+        }
+    }
+    return carried
 }
 
 data class PlacedLine(val line: TextLine, val text: String, val heading: Boolean)

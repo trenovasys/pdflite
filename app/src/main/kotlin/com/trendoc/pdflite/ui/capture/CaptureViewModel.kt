@@ -242,8 +242,8 @@ class CaptureViewModel(
                 _uiState.update { it.copy(isBusy = true) }
                 val texts = _uiState.value.texts
                 var pages = latest.pages.map { ExportPage(store.pageFile(latest.id, it.id), texts[it.id]) }
-                if (style == PdfStyle.CLEAN) {
-                    val cleaned = cleanScan(pages, cleanFolder)
+                if (style != PdfStyle.EXACT) {
+                    val cleaned = cleanScan(pages, cleanFolder, style == PdfStyle.TYPED)
                     if (cleaned == null) {
                         showError(R.string.capture_pdf_failed)
                         return@launch
@@ -264,7 +264,7 @@ class CaptureViewModel(
 
     private val cleanFolder get() = File(getApplication<Application>().cacheDir, "clean_scan")
 
-    private suspend fun cleanScan(pages: List<ExportPage>, folder: File): List<ExportPage>? {
+    private suspend fun cleanScan(pages: List<ExportPage>, folder: File, typed: Boolean): List<ExportPage>? {
         withContext(Dispatchers.IO) {
             folder.deleteRecursively()
             folder.mkdirs()
@@ -272,6 +272,10 @@ class CaptureViewModel(
         val cleaned = mutableListOf<ExportPage>()
         pages.forEachIndexed { index, page ->
             _uiState.update { it.copy(readingPage = index + 1) }
+            if (typed && page.text?.edited != null) {
+                cleaned.add(page)
+                return@forEachIndexed
+            }
             val files = try {
                 withContext(Dispatchers.Default) { cleanPages(page.image, page.text, folder, "page$index") }
             } catch (e: CancellationException) {
@@ -281,7 +285,11 @@ class CaptureViewModel(
             } catch (e: OutOfMemoryError) {
                 return null
             }
-            files.forEach { cleaned.add(ExportPage(it, recognize(it))) }
+            files.forEach {
+                val text = recognize(it)
+                if (typed && text == null) return null
+                cleaned.add(ExportPage(it, text))
+            }
         }
         _uiState.update { it.copy(readingPage = null) }
         return cleaned

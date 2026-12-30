@@ -51,6 +51,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.dp
@@ -71,11 +74,13 @@ private val doubtColor = Color(0x66FFB300)
 private fun PageEditor(
     draft: String,
     onDraftChange: (String) -> Unit,
-    recognized: String,
+    pageText: PageText?,
     image: File,
     onCancel: () -> Unit,
     onSave: () -> Unit
 ) {
+    val recognized = pageText?.recognized.orEmpty()
+    val marked = remember(pageText, draft) { pageText?.uncertainRanges(UNCERTAIN_BELOW, draft).orEmpty() }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -101,6 +106,15 @@ private fun PageEditor(
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraftChange,
+                visualTransformation = VisualTransformation { original ->
+                    val shown = buildAnnotatedString {
+                        append(original)
+                        marked.filter { it.last < original.length }.forEach { range ->
+                            addStyle(SpanStyle(background = doubtColor), range.first, range.last + 1)
+                        }
+                    }
+                    TransformedText(shown, OffsetMapping.Identity)
+                },
                 modifier = Modifier.weight(0.6f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             )
             if (draft != recognized) {
@@ -151,7 +165,7 @@ fun TextReader(
         PageEditor(
             draft = draft,
             onDraftChange = { draft = it },
-            recognized = pageText?.recognized.orEmpty(),
+            pageText = pageText,
             image = pageFile(page.id),
             onCancel = { finishEdit(false) },
             onSave = { finishEdit(true) }

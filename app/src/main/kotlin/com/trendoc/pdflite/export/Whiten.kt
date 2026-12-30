@@ -1,13 +1,16 @@
 package com.trendoc.pdflite.export
 
+import kotlin.math.exp
+
 private const val CELLS_ACROSS = 32
-private const val PAPER_PERCENTILE = 0.85f
+private const val PAPER_PERCENTILE = 0.9f
 private const val MAX_PAPER_COLOUR = 60
 private const val LEAST_PAPER = 0.15f
 private const val DARKEST_PAPER = 70
-private const val PAPER_WHITE = 248f
-private const val MOST_GAIN = 2.4f
-private const val BLACK_POINT = 18
+private const val PAPER_WHITE = 240f
+private const val MOST_GAIN = 2f
+private const val BLACK_POINT = 10
+private const val SHOULDER = 215f
 
 fun whiten(image: ColourImage) {
     val cell = maxOf(8, maxOf(image.width, image.height) / CELLS_ACROSS)
@@ -35,13 +38,19 @@ fun whiten(image: ColourImage) {
             val gain = (PAPER_WHITE / level).coerceIn(1f, MOST_GAIN)
             val i = y * image.width + x
             val colour = image.pixels[i]
-            fun lift(value: Int) = ((value * gain - BLACK_POINT) * 255f / (255 - BLACK_POINT)).toInt().coerceIn(0, 255)
+            fun lift(value: Int) = rolledOff((value * gain - BLACK_POINT) * 255f / (255 - BLACK_POINT))
             image.pixels[i] = (colour and 0xFF000000.toInt()) or
                 (lift(colour shr 16 and 0xFF) shl 16) or
                 (lift(colour shr 8 and 0xFF) shl 8) or
                 lift(colour and 0xFF)
         }
     }
+}
+
+private fun rolledOff(value: Float): Int {
+    val room = 255f - SHOULDER
+    val soft = if (value <= SHOULDER) value else SHOULDER + room * (1f - exp(-(value - SHOULDER) / room))
+    return soft.toInt().coerceIn(0, 255)
 }
 
 private fun paperLevel(image: ColourImage, left: Int, top: Int, size: Int): Float {

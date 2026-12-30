@@ -35,8 +35,10 @@ class PageEditTest {
     }
 
     @Test
-    fun correctedPagesAreNotMarked() {
-        assertTrue(text.copy(edited = "the").uncertainRanges(0.5f).isEmpty())
+    fun uncorrectedWordsStayMarkedAfterAnEdit() {
+        val edited = text.copy(edited = "Now " + text.recognized.replace("thot", "that"))
+        val marked = edited.uncertainRanges(0.5f).map { edited.text.substring(it) }
+        assertEquals(listOf("the", "faint line").joinToString(" "), marked.joinToString(" "))
     }
 
     @Test

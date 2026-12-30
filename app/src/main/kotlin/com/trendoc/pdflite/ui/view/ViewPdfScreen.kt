@@ -83,6 +83,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,7 +105,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trendoc.pdflite.ui.common.ErrorCard
 import com.trendoc.pdflite.util.startActivitySafely
 import com.trendoc.pdflite.util.SafFileUtils
+import com.trendoc.pdflite.util.copyForSharing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,6 +140,24 @@ fun ViewPdfScreen(
     var selectedPageIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     val lazyListState = rememberLazyListState()
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val shareScope = rememberCoroutineScope()
+    val shareDocument: () -> Unit = {
+        uiState.sourceUri?.let { uri ->
+            shareScope.launch {
+                val copy = withContext(Dispatchers.IO) { copyForSharing(context, uri, uiState.fileName) }
+                val shared = copy ?: uri
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/pdf"
+                    putExtra(Intent.EXTRA_STREAM, shared)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivitySafely(
+                    Intent.createChooser(intent, resources.getString(R.string.common_share)),
+                    resources.getString(R.string.common_no_app_to_share)
+                )
+            }
+        }
+    }
     val openedPageIndex = selectedPageIndex
     if (openedPageIndex != null && uiState.pageCount > 0) {
         PageDetailScreen(
@@ -146,6 +169,7 @@ fun ViewPdfScreen(
             },
             initialIndex = openedPageIndex,
             onClose = { selectedPageIndex = null },
+            onShare = shareDocument,
             loadAtResolution = { index, targetLongestSidePx -> viewModel.renderPageAtResolution(index, targetLongestSidePx) }
         )
         return
@@ -159,7 +183,10 @@ fun ViewPdfScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
-                title = { Text(uiState.fileName ?: stringResource(R.string.tool_view_pdf_label)) }
+                title = { Text(uiState.fileName ?: stringResource(R.string.tool_view_pdf_label)) },
+                actions = {
+                    if (uiState.pageCount > 0) ShareButton(shareDocument)
+                }
             )
         }
     ) { innerPadding ->
@@ -176,18 +203,7 @@ fun ViewPdfScreen(
                         onExtractPage = { onExtractPage(uri) },
                         onCompress = { onCompress(uri) },
                         onFillForms = if (uiState.hasFormFields) ({ onFillForms(uri) }) else null,
-                        onAddText = { onAddText(uri) },
-                        onShare = {
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/pdf"
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivitySafely(
-                                Intent.createChooser(intent, resources.getString(R.string.common_share)),
-                                resources.getString(R.string.common_no_app_to_share)
-                            )
-                        }
+                        onAddText = { onAddText(uri) }
                     )
                 }
             }
@@ -376,8 +392,7 @@ private fun QuickActionRow(
     onExtractPage: () -> Unit,
     onCompress: () -> Unit,
     onFillForms: (() -> Unit)?,
-    onAddText: () -> Unit,
-    onShare: () -> Unit
+    onAddText: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -389,7 +404,6 @@ private fun QuickActionRow(
             QuickActionChip(text = stringResource(R.string.tool_fill_forms_label), icon = Icons.Filled.EditNote, onClick = onFillForms)
         }
         QuickActionChip(text = stringResource(R.string.tool_add_text_label), icon = Icons.Filled.TextFields, onClick = onAddText)
-        QuickActionChip(text = stringResource(R.string.common_share), icon = Icons.Filled.Share, onClick = onShare)
     }
 }
 
@@ -440,6 +454,7 @@ private fun PageDetailScreen(
     baseBitmapFor: (Int) -> Bitmap?,
     initialIndex: Int,
     onClose: () -> Unit,
+    onShare: () -> Unit,
     loadAtResolution: suspend (index: Int, targetLongestSidePx: Int) -> Bitmap?
 ) {
     val lastIndex = pageCount - 1
@@ -499,6 +514,7 @@ private fun PageDetailScreen(
                         IconButton(onClick = { presentationMode = true }) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.view_pdf_presentation_mode))
                         }
+                        ShareButton(onShare)
                     }
                 )
             }
@@ -789,3 +805,10 @@ private fun ZoomableFullPage(
 }
 
 private const val DEFAULT_PAGE_ASPECT = 612f / 792f
+
+@Composable
+private fun ShareButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.common_share))
+    }
+}

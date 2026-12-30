@@ -23,9 +23,13 @@ private const val PAPER_BESIDE = 0.6f
 private const val SPINE_SHADOW = 0.06f
 private const val SMALLEST_BOOK = 0.15f
 private const val MARGIN = 0.018f
+private const val GUTTER_MARGIN = 0.002f
 private const val SPREAD_SHAPE = 1.15f
 private const val GUTTER_FROM = 0.32f
 private const val GUTTER_TO = 0.62f
+private const val CUT_LIMIT = 0.05f
+private const val ACROSS = 0.04f
+private const val LINES_ACROSS = 3
 
 class ColourImage(val pixels: IntArray, val width: Int, val height: Int)
 
@@ -38,7 +42,32 @@ private fun chroma(colour: Int): Int {
     return maxOf(red, green, blue) - minOf(red, green, blue)
 }
 
-fun findBookPages(image: ColourImage, words: List<TextBox> = emptyList()): List<List<CropPoint>> {
+fun findBookPages(
+    image: ColourImage,
+    words: List<TextBox> = emptyList(),
+    print: List<TextBox> = words,
+    lines: List<TextBox> = emptyList()
+): List<List<CropPoint>> = keepingWords(splitPages(image, words, lines), print)
+
+private fun keepingWords(pages: List<List<CropPoint>>, print: List<TextBox>) = pages.mapIndexed { index, page ->
+    fun over(top: CropPoint, bottom: CropPoint, outward: Float) = print.maxOfOrNull { box ->
+        val middle = (box.top + box.bottom) / 2
+        if (middle < top.y || middle > bottom.y) return@maxOfOrNull 0f
+        val edge = top.x + (bottom.x - top.x) * (middle - top.y) / (bottom.y - top.y)
+        val beyond = if (outward < 0) edge - box.left else box.right - edge
+        if (box.left < edge && box.right > edge && beyond <= CUT_LIMIT) beyond + MARGIN else 0f
+    } ?: 0f
+    val left = if (index == 0) over(page[0], page[3], -1f) else 0f
+    val right = if (index == pages.lastIndex) over(page[1], page[2], 1f) else 0f
+    listOf(
+        CropPoint(maxOf(page[0].x - left, 0f), page[0].y),
+        CropPoint(minOf(page[1].x + right, 1f), page[1].y),
+        CropPoint(minOf(page[2].x + right, 1f), page[2].y),
+        CropPoint(maxOf(page[3].x - left, 0f), page[3].y)
+    )
+}
+
+private fun splitPages(image: ColourImage, words: List<TextBox>, lines: List<TextBox>): List<List<CropPoint>> {
     val width = image.width
     val height = image.height
     val book = bookMask(image, words) ?: return emptyList()
@@ -55,11 +84,15 @@ fun findBookPages(image: ColourImage, words: List<TextBox> = emptyList()): List<
     }
     if (right <= left || bottom <= top) return emptyList()
     val spread = (right - left).toFloat() / (bottom - top) >= SPREAD_SHAPE
-    val gutter = if (spread) gutter(image, book, words, left..right, top..bottom) else null
+    val found = if (spread) gutter(image, book, words, left..right, top..bottom) else null
+    val gutter = found?.takeUnless { x ->
+        val at = x.toFloat() / width
+        lines.count { it.left < at - ACROSS && it.right > at + ACROSS } >= LINES_ACROSS
+    }
     if (gutter == null) return listOfNotNull(outline(book, width, height, 0, width))
     val furthest = minOf(width, gutter + ((gutter - left) * WIDER).toInt())
-    val first = outline(book, width, height, 0, gutter)
-    var second = outline(book, width, height, gutter, furthest)
+    val first = outline(book, width, height, 0, gutter, rightMargin = GUTTER_MARGIN)
+    var second = outline(book, width, height, gutter, furthest, leftMargin = GUTTER_MARGIN)
     if (first != null && second != null) second = mirrored(first, second)
     return listOfNotNull(first, second)
 }
@@ -252,12 +285,14 @@ private fun gutter(
     val rows = maxOf(1, ((down.last - down.first) * MARGIN_ROWS).toInt())
     val crossing = (from..to).map { x -> words.count { it.left * width < x && it.right * width > x } }
     val allowed = crossing.min() + words.size / 100
-    val spines = (from..to).filterIndexed { index, x ->
+    fun spinesAt(vararg starts: Int) = (from..to).filterIndexed { index, x ->
         if (crossing[index] > allowed) return@filterIndexed false
-        val above = spineDepth(image, book, x, down.first..down.first + rows, paper) ?: return@filterIndexed false
+        val above = starts.asList().firstNotNullOfOrNull { spineDepth(image, book, x, it..it + rows, paper) }
+            ?: return@filterIndexed false
         val below = spineDepth(image, book, x, down.last - rows..down.last, paper) ?: 0f
         maxOf(above, below) >= SPINE_SHADOW
     }
+    val spines = spinesAt(down.first).ifEmpty { spinesAt(down.first, down.first + rows) }
     val middle = (from + to) / 2
     return spines.minByOrNull { x ->
         var total = 0
@@ -274,7 +309,15 @@ private fun gutter(
     }
 }
 
-private fun outline(book: BooleanArray, width: Int, height: Int, from: Int, to: Int): List<CropPoint>? {
+private fun outline(
+    book: BooleanArray,
+    width: Int,
+    height: Int,
+    from: Int,
+    to: Int,
+    leftMargin: Float = MARGIN,
+    rightMargin: Float = MARGIN
+): List<CropPoint>? {
     val first = IntArray(height) { width }
     val last = IntArray(height) { -1 }
     for (y in 0 until height) {
@@ -293,10 +336,10 @@ private fun outline(book: BooleanArray, width: Int, height: Int, from: Int, to: 
     fun down(y: Int, shift: Float) = (y.toFloat() / (height - 1) + shift).coerceIn(0f, 1f)
     val top = down(rows.first(), -MARGIN)
     val bottom = down(rows.last(), MARGIN)
-    val topLeft = across(upper.minOf { first[it] }, -MARGIN)
-    val topRight = across(upper.maxOf { last[it] }, MARGIN)
-    val bottomLeft = minOf(across(lower.minOf { first[it] }, -MARGIN), topLeft + SLACK)
-    val bottomRight = maxOf(across(lower.maxOf { last[it] }, MARGIN), topRight - SLACK)
+    val topLeft = across(upper.minOf { first[it] }, -leftMargin)
+    val topRight = across(upper.maxOf { last[it] }, rightMargin)
+    val bottomLeft = minOf(across(lower.minOf { first[it] }, -leftMargin), topLeft + SLACK)
+    val bottomRight = maxOf(across(lower.maxOf { last[it] }, rightMargin), topRight - SLACK)
     return listOf(
         CropPoint(topLeft, top),
         CropPoint(topRight, top),
