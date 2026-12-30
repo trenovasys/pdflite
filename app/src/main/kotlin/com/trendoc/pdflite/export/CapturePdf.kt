@@ -29,17 +29,44 @@ private const val ANALYSIS_WIDTH = 1000
 private const val RULE_WIDTH = 0.6f
 private const val SURE_TEXT = 0.5f
 private const val CLEAR_PAGE = 0.75f
+private const val MIN_WORD_CONFIDENCE = 0.45f
+private const val MAX_SINGLE_LETTER_RATIO = 0.22f
+private const val MIN_ALPHA_RATIO = 0.55f
 private const val PICTURE_QUALITY = 0.9f
 private const val TEXT_DROP = 0.3f
 private const val BULLET_GAP = 0.6f
 private const val BULLET_SIZE = 0.14f
 
-fun readsClearly(text: PageText?): Boolean {
+/**
+ * Confidence alone is not enough for photographed textbooks: OCR can assign high
+ * confidence to badly segmented words. Reject pages with obvious character-level
+ * fragmentation or implausible OCR output so the exporter keeps the source scan.
+ */
+internal fun readsClearly(text: PageText?): Boolean {
     if (text?.edited != null) return true
-    val lines = text?.blocks.orEmpty().flatMap { it.lines }
-    val letters = lines.sumOf { it.text.length }
-    if (letters == 0) return false
-    return lines.sumOf { (it.confidence * it.text.length).toDouble() } / letters >= CLEAR_PAGE
+    val lines = text?.blocks.orEmpty().flatMap { it.lines }.filter { it.text.isNotBlank() }
+    val characters = lines.sumOf { it.text.count(Char::isLetterOrDigit) }
+    if (characters < 12) return false
+    val confidence = lines.sumOf { (it.confidence * it.text.length).toDouble() } /
+        lines.sumOf { it.text.length }.coerceAtLeast(1)
+    if (confidence < CLEAR_PAGE) return false
+
+    val words = lines.flatMap { line ->
+        line.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    }
+    if (words.isEmpty()) return false
+    val singleLetterWords = words.count { it.length == 1 && it[0].isLetter() && it !in setOf("a", "A", "I") }
+    if (singleLetterWords.toFloat() / words.size > MAX_SINGLE_LETTER_RATIO) return false
+
+    val alphanumeric = lines.sumOf { line -> line.text.count { it.isLetterOrDigit() } }
+    val visible = lines.sumOf { line -> line.text.count { !it.isWhitespace() } }
+    if (visible == 0 || alphanumeric.toFloat() / visible < MIN_ALPHA_RATIO) return false
+
+    val weakLines = lines.count { line ->
+        line.confidence < MIN_WORD_CONFIDENCE ||
+            line.text.trim().split(Regex("\\s+")).count { it.length == 1 && it[0].isLetter() && it !in setOf("a", "A", "I") } >= 3
+    }
+    return weakLines.toFloat() / lines.size <= 0.2f
 }
 
 fun writeCapturePdf(pages: List<ExportPage>, style: PdfStyle, out: OutputStream) {
