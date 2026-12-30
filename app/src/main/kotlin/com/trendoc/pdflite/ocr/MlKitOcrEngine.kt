@@ -23,6 +23,7 @@ import kotlin.math.tan
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 private const val RULE_WIDTH = 1200
+private const val ENHANCED_MAX_SIDE = 2400f
 
 class MlKitOcrEngine : OcrEngine {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -41,19 +42,31 @@ class MlKitOcrEngine : OcrEngine {
         // uneven lighting and faint print. Keep the original reading as the
         // baseline and only spend the extra OCR pass when it looks incomplete.
         if (needsEnhancedRetry(result)) {
-            val enhanced = enhancedForOcr(page)
             try {
-                val scale = ocrScales(longSide).firstOrNull() ?: 1f
-                result = mergeReadings(result, readAt(enhanced, scale))
-            } finally {
-                enhanced.recycle()
+                val enhanced = enhancedForOcr(page)
+                try {
+                    result = mergeReadings(result, readAt(enhanced, 1f))
+                } finally {
+                    enhanced.recycle()
+                }
+            } catch (_: OutOfMemoryError) {
+                // Keep the original OCR result when a large scan cannot be
+                // safely copied for the optional enhancement pass.
             }
         }
         return if (result.blocks.isEmpty()) result else result.copy(rules = tableRules(page))
     }
 
     private fun enhancedForOcr(page: Bitmap): Bitmap {
-        val enhanced = page.copy(Bitmap.Config.ARGB_8888, true)
+        val scale = minOf(1f, ENHANCED_MAX_SIDE / maxOf(page.width, page.height))
+        val width = (page.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (page.height * scale).roundToInt().coerceAtLeast(1)
+        val source = if (scale < 1f) Bitmap.createScaledBitmap(page, width, height, true) else page
+        val enhanced = try {
+            source.copy(Bitmap.Config.ARGB_8888, true)
+        } finally {
+            if (source !== page) source.recycle()
+        }
         val pixels = IntArray(enhanced.width * enhanced.height)
         enhanced.getPixels(pixels, 0, enhanced.width, 0, 0, enhanced.width, enhanced.height)
         enhancePixels(pixels, enhanced.width, enhanced.height, Enhancement(grayscale = true, contrast = true))
