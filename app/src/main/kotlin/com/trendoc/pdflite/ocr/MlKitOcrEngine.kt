@@ -13,6 +13,8 @@ import com.trendoc.pdflite.documents.TextLine
 import com.trendoc.pdflite.documents.TextWord
 import com.trendoc.pdflite.export.GrayImage
 import com.trendoc.pdflite.export.Rule
+import com.trendoc.pdflite.ui.scan.Enhancement
+import com.trendoc.pdflite.ui.scan.enhancePixels
 import com.trendoc.pdflite.export.findTableRules
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -34,7 +36,29 @@ class MlKitOcrEngine : OcrEngine {
         }
         val detail = detailScale(longSide)
         if (detail != null) result = mergeReadings(result, readAt(page, detail))
+
+        // A contrast-normalized grayscale pass helps with low-contrast paper,
+        // uneven lighting and faint print. Keep the original reading as the
+        // baseline and only spend the extra OCR pass when it looks incomplete.
+        if (needsEnhancedRetry(result)) {
+            val enhanced = enhancedForOcr(page)
+            try {
+                val scale = ocrScales(longSide).firstOrNull() ?: 1f
+                result = mergeReadings(result, readAt(enhanced, scale))
+            } finally {
+                enhanced.recycle()
+            }
+        }
         return if (result.blocks.isEmpty()) result else result.copy(rules = tableRules(page))
+    }
+
+    private fun enhancedForOcr(page: Bitmap): Bitmap {
+        val enhanced = page.copy(Bitmap.Config.ARGB_8888, true)
+        val pixels = IntArray(enhanced.width * enhanced.height)
+        enhanced.getPixels(pixels, 0, enhanced.width, 0, 0, enhanced.width, enhanced.height)
+        enhancePixels(pixels, enhanced.width, enhanced.height, Enhancement(grayscale = true, contrast = true))
+        enhanced.setPixels(pixels, 0, enhanced.width, 0, 0, enhanced.width, enhanced.height)
+        return enhanced
     }
 
     private fun tableRules(page: Bitmap): List<Rule> = try {
