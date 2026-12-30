@@ -76,6 +76,7 @@ import com.trendoc.pdflite.documents.CaptureDocument
 import com.trendoc.pdflite.documents.CapturePage
 import com.trendoc.pdflite.documents.PageText
 import com.trendoc.pdflite.export.PdfStyle
+import com.trendoc.pdflite.export.readsClearly
 import com.trendoc.pdflite.ui.common.ErrorCard
 import com.trendoc.pdflite.ui.common.GradientButton
 import com.trendoc.pdflite.ui.common.InfoBanner
@@ -634,11 +635,18 @@ private fun ReadControls(
     onView: () -> Unit,
     onSavePdf: () -> Unit
 ) {
+    val reviewPages = document.pages.mapIndexedNotNull { index, page ->
+        val text = uiState.texts[page.id]
+        if (text != null && !readsClearly(text)) index + 1 else null
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (reviewPages.isNotEmpty()) {
+            InfoBanner(stringResource(R.string.capture_review_pages, reviewPages.joinToString(", ")))
+        }
         if (uiState.readFailed) {
             ErrorCard(message = stringResource(R.string.capture_read_failed), onRetry = onRead)
         }

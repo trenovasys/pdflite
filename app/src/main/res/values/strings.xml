@@ -407,6 +407,7 @@
     <string name="capture_view_text">View text</string>
     <string name="capture_reading">Reading page %1$d of %2$d</string>
     <string name="capture_read_failed">Some pages could not be read.</string>
+    <string name="capture_review_pages">Check pages %1$s before making a typed copy. These pages will be kept as images unless you correct their text.</string>
     <string name="capture_reading_background">You can leave this screen. Reading carries on.</string>
     <string name="capture_no_space">Not enough free storage. Free some space and try again.</string>
     <string name="capture_search">Search text</string>
