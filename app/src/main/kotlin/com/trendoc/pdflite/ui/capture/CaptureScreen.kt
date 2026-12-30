@@ -76,7 +76,6 @@ import com.trendoc.pdflite.documents.CaptureDocument
 import com.trendoc.pdflite.documents.CapturePage
 import com.trendoc.pdflite.documents.PageText
 import com.trendoc.pdflite.export.PdfStyle
-import com.trendoc.pdflite.export.readsClearly
 import com.trendoc.pdflite.ui.common.ErrorCard
 import com.trendoc.pdflite.ui.common.GradientButton
 import com.trendoc.pdflite.ui.common.InfoBanner
