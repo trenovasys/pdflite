@@ -50,6 +50,30 @@ class ReadsClearlyTest {
     }
 
     @Test
+    fun shortButValidPrintedTextCanBeTyped() {
+        val short = PageText(
+            listOf(TextBlock(listOf(TextLine(
+                "Food chains",
+                0.98f,
+                TextBox(0.1f, 0.1f, 0.9f, 0.15f)
+            ))))
+        )
+        assertTrue(readsClearly(short))
+    }
+
+    @Test
+    fun punctuationOnlyTextIsNotTyped() {
+        val punctuation = PageText(
+            listOf(TextBlock(listOf(TextLine(
+                "---",
+                0.99f,
+                TextBox(0.1f, 0.1f, 0.9f, 0.15f)
+            ))))
+        )
+        assertFalse(readsClearly(punctuation))
+    }
+
+    @Test
     fun correctedTextIsAlwaysTyped() {
         assertTrue(readsClearly(page(0.5f, edited = "Energy transfers")))
     }
