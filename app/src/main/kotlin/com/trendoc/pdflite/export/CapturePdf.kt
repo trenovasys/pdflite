@@ -47,19 +47,25 @@ fun writeCapturePdf(pages: List<ExportPage>, style: PdfStyle, out: OutputStream)
         pages.forEach { source ->
             val image = source.image.inputStream().use { JPEGFactory.createFromStream(document, it) }
             val (width, height) = scanPageSize(image.width, image.height)
-            val drawn = if (style == PdfStyle.TYPED && !readsClearly(source.text)) PdfStyle.EXACT else style
+            val lines = source.text?.placedLines().orEmpty()
+            val typedData = if (style != PdfStyle.EXACT && (style != PdfStyle.TYPED || readsClearly(source.text))) {
+                val colors = colorImage(source.image)
+                val pictures = findPictures(colors, source.text?.readBoxes().orEmpty())
+                Triple(colors, pictures, typePage(lines, colors, pictures))
+            } else null
+            val drawn = if (style == PdfStyle.TYPED && typedData?.third?.let(::hasSafeTypedLayout) != true) {
+                PdfStyle.EXACT
+            } else style
             val page = PDPage(PDRectangle(width, height))
             document.addPage(page)
             PDPageContentStream(document, page).use { content ->
                 if (drawn == PdfStyle.EXACT) content.drawImage(image, 0f, 0f, width, height)
-                val lines = source.text?.placedLines().orEmpty()
                 if (drawn == PdfStyle.EXACT) {
                     lines.forEach { content.write(it.text, placeLine(it.line, width, height), PDType1Font.HELVETICA, drawn) }
                 } else {
-                    val colors = colorImage(source.image)
-                    val pictures = findPictures(colors, source.text?.readBoxes().orEmpty())
-                    content.writeTyped(lines, colors, grayOf(colors), width, height, pictures)
-                    content.drawPictures(document, source.image, pictures, width, height)
+                    val data = checkNotNull(typedData)
+                    content.writeTyped(lines, data.first, grayOf(data.first), width, height, data.second, data.third)
+                    content.drawPictures(document, source.image, data.second, width, height)
                 }
             }
         }
@@ -126,9 +132,9 @@ private fun PDPageContentStream.writeTyped(
     image: GrayImage,
     width: Float,
     height: Float,
-    pictures: List<TextBox>
+    pictures: List<TextBox>,
+    page: TypedPage = typePage(lines, colors, pictures)
 ) {
-    val page = typePage(lines, colors, pictures)
     page.panels.forEach {
         fillColor(it.color)
         addRect(
