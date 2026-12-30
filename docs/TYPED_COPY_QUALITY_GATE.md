@@ -42,3 +42,43 @@ A page that fails any one condition is **FAIL**. The complete benchmark is **PAS
 | | | | | | | |
 
 Do not report the feature as meeting the acceptance target until the full mapped benchmark passes. PC OCR engines may be used for diagnostics, but they are not a substitute for testing the actual bundled on-device ML Kit implementation.
+
+
+## Controlled sharp single-page photo experiment
+
+Run this experiment before changing OCR thresholds or layout heuristics again. It isolates the capture quality and spread-splitting variables.
+
+### Input set
+
+Use 3–5 sharp, full-page photographs from the same textbook, with one printed page per image:
+- one ordinary text page with a heading and paragraphs;
+- one page with coloured panels and bullets;
+- one page with a photograph/diagram and caption;
+- one page with a table or structured activity, if available.
+
+Capture straight-on with all four page edges visible, even lighting, no glare and no fingers covering text. Do not use screenshots of the already-OCR'd output. Keep original image files unchanged.
+
+### Controlled run
+
+1. Run the same app build, device and offline ML Kit pipeline used for the spread benchmark.
+2. Import/capture each single-page image as its own page. Do not pass it through two-page spread splitting.
+3. Save the original image, OCR text/boxes/confidence, generated typed PDF and app/device/build details.
+4. Run the same pages through the current two-page spread workflow where a comparable source is available.
+5. Compare each output with the corresponding target page using the page-level pass conditions above.
+
+### Diagnostic interpretation
+
+- Sharp single-page OCR passes, spread OCR fails: investigate spread splitting, dewarping, perspective, resolution and gutter handling before replacing the OCR engine.
+- Both sharp and spread OCR fail: investigate ML Kit input scaling, focus/blur, preprocessing, language/model coverage and OCR segmentation.
+- OCR text passes but typed page fails: investigate layout reconstruction, picture detection, clipping and layout-safety rejection separately.
+
+### Experiment record
+
+| Sample | Input type | Text accuracy | OCR confidence | Content complete | Layout/pictures | Time | Result |
+|---|---|---:|---:|---|---|---:|---|
+| | Sharp single page | | | | | | |
+| | Sharp single page | | | | | | |
+| | Sharp single page | | | | | | |
+| | Two-page spread | | | | | | |
+
+Do not compare results from different devices, app builds or OCR settings as if they were a controlled pair. Do not count a page as passing merely because it was exported: text accuracy and visual quality must both pass.
