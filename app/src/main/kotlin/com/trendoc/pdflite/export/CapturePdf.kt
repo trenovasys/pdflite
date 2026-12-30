@@ -46,7 +46,7 @@ internal fun readsClearly(text: PageText?): Boolean {
     if (text?.edited != null) return true
     val lines = text?.blocks.orEmpty().flatMap { it.lines }.filter { it.text.isNotBlank() }
     val characters = lines.sumOf { it.text.count(Char::isLetterOrDigit) }
-    if (characters < 12) return false
+    if (characters == 0) return false
     val confidence = lines.sumOf { (it.confidence * it.text.length).toDouble() } /
         lines.sumOf { it.text.length }.coerceAtLeast(1)
     if (confidence < CLEAR_PAGE) return false
