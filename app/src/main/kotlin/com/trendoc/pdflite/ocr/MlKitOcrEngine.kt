@@ -31,9 +31,12 @@ class MlKitOcrEngine : OcrEngine {
     override suspend fun read(page: Bitmap): PageText {
         val longSide = maxOf(page.width, page.height)
         var result = PageText(emptyList())
+        // Run every configured scale. A non-empty first pass is not proof that
+        // ML Kit found all text: small print and narrow columns can appear only
+        // after enlargement. Merge later passes by page geometry so new lines
+        // are retained without duplicating text already found.
         for (scale in ocrScales(longSide)) {
-            result = readAt(page, scale)
-            if (result.blocks.isNotEmpty()) break
+            result = mergeReadings(result, readAt(page, scale))
         }
         val detail = detailScale(longSide)
         if (detail != null) result = mergeReadings(result, readAt(page, detail))
